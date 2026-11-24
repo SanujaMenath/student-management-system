@@ -2,17 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { getClassOverview } from '@/actions/classes';
-
-type ReportType = 'enrollment' | 'admission' | 'fee' | 'outstanding' | 'attendance' | 'capacity';
-
-const REPORT_TYPES: { value: ReportType; label: string }[] = [
-  { value: 'enrollment', label: 'Enrollment reports' },
-  { value: 'admission', label: 'Admission reports' },
-  { value: 'fee', label: 'Fee collection reports' },
-  { value: 'outstanding', label: 'Outstanding reports' },
-  { value: 'attendance', label: 'Attendance reports' },
-  { value: 'capacity', label: 'Class capacity reports' },
-];
+import { REPORT_TYPES, type ReportType } from '@/lib/reports';
 
 const EXPORT_FORMATS = [
   { value: 'pdf', label: 'PDF document' },
@@ -175,7 +165,7 @@ function Select({
 }: {
   value: string;
   onChange: (v: string) => void;
-  options: { value: string; label: string }[];
+  options: readonly { value: string; label: string }[];
   label: string;
   id?: string;
 }) {
