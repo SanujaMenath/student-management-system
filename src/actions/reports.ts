@@ -1,7 +1,21 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import type { ReportMetric, ReportResponse, ReportRequest } from '@/lib/reports';
+import type { ReportResponse } from '@/lib/reports';
+import {
+  createAdmissionReport,
+  createFeeReport,
+  createReportCsv,
+  createSnapshotReport,
+  getReportCsvFilename,
+  type ActiveStudentClassRow,
+  type AdmissionReportRequest,
+  type AdmissionReportRow,
+  type ClassReportRow,
+  type FeeReportRequest,
+  type InvoiceReportRow,
+  type SnapshotReportRequest,
+} from '@/lib/report-calculations';
 import { isAuthorizedReportRole, validateReportRequest } from '@/lib/validations/reports';
 
 export type ReportActionErrorCode =
@@ -22,19 +36,22 @@ export type ReportActionResult =
   | { success: true; data: ReportResponse }
   | { success: false; error: ReportActionError };
 
+export type ReportCsvActionResult =
+  | { success: true; filename: string; content: string }
+  | { success: false; error: ReportActionError };
+
+type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
+
 function failure(code: ReportActionErrorCode, message: string): ReportActionResult {
   return { success: false, error: { code, message } };
 }
 
-interface InvoiceReportRow {
-  amount: number;
-  amount_paid: number;
-  due_date: string;
-  paid_at: string | null;
+function csvFailure(
+  code: ReportActionErrorCode,
+  message: string
+): ReportCsvActionResult {
+  return { success: false, error: { code, message } };
 }
-
-type InvoiceDateField = 'created_at' | 'paid_at';
-type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
 function nextDate(date: string): string {
   const next = new Date(`${date}T00:00:00.000Z`);
@@ -44,7 +61,7 @@ function nextDate(date: string): string {
 
 async function getInvoiceRows(
   supabase: SupabaseServerClient,
-  dateField: InvoiceDateField,
+  dateField: 'created_at' | 'paid_at',
   fromDate: string,
   toDate: string,
   studentIds?: string[]
@@ -63,103 +80,123 @@ async function getInvoiceRows(
   return query;
 }
 
-function toCents(amount: number): number {
-  return Math.round(Number(amount) * 100);
-}
+async function loadFeeReport(
+  supabase: SupabaseServerClient,
+  request: FeeReportRequest
+): Promise<ReportActionResult> {
+  let studentIds: string[] | undefined;
+  if (request.filters.classId !== undefined) {
+    const { data: students, error } = await supabase
+      .from('students')
+      .select('id')
+      .eq('class_id', request.filters.classId);
 
-function fromCents(amount: number): number {
-  return amount / 100;
-}
+    if (error) {
+      console.error('Failed to fetch report class students:', error.message);
+      return failure('DATABASE_QUERY_FAILED', 'Unable to load report data.');
+    }
 
-function createFeeReport(
-  request: ReportRequest,
-  asOfDate: string,
-  invoiceRows: InvoiceReportRow[],
-  paymentRows: InvoiceReportRow[]
-): ReportResponse {
-  const invoiceTotals = invoiceRows.reduce(
-    (totals, invoice) => {
-      const amount = toCents(invoice.amount);
-      const paid = toCents(invoice.amount_paid);
-      const outstanding = Math.max(amount - paid, 0);
-
-      totals.billed += amount;
-      totals.outstanding += outstanding;
-      if (invoice.due_date <= asOfDate) {
-        totals.overdue += outstanding;
-        if (outstanding > 0) totals.overdueInvoices += 1;
-      }
-
-      return totals;
-    },
-    { billed: 0, outstanding: 0, overdue: 0, overdueInvoices: 0 }
-  );
-
-  const monthlyCollections = new Map<string, number>();
-  let collected = 0;
-  for (const payment of paymentRows) {
-    const paid = toCents(payment.amount_paid);
-    collected += paid;
-
-    if (payment.paid_at) {
-      const month = new Date(payment.paid_at).toISOString().slice(0, 7);
-      monthlyCollections.set(month, (monthlyCollections.get(month) ?? 0) + paid);
+    studentIds = (students ?? []).map((student) => student.id);
+    if (studentIds.length === 0) {
+      return { success: true, data: createFeeReport(request, [], []) };
     }
   }
 
-  const summary: ReportMetric[] =
-    request.reportType === 'outstanding'
-      ? [
-          {
-            key: 'outstanding',
-            label: 'Outstanding balance',
-            value: fromCents(invoiceTotals.outstanding),
-            format: 'currency',
-          },
-          {
-            key: 'overdue',
-            label: 'Overdue balance',
-            value: fromCents(invoiceTotals.overdue),
-            format: 'currency',
-          },
-          {
-            key: 'overdueInvoices',
-            label: 'Overdue invoices',
-            value: invoiceTotals.overdueInvoices,
-            format: 'count',
-          },
-        ]
-      : [
-          {
-            key: 'billed',
-            label: 'Total billed',
-            value: fromCents(invoiceTotals.billed),
-            format: 'currency',
-          },
-          {
-            key: 'collected',
-            label: 'Collected during period',
-            value: fromCents(collected),
-            format: 'currency',
-          },
-          {
-            key: 'outstanding',
-            label: 'Outstanding balance',
-            value: fromCents(invoiceTotals.outstanding),
-            format: 'currency',
-          },
-        ];
+  const [invoiceResult, paymentResult] = await Promise.all([
+    getInvoiceRows(
+      supabase,
+      'created_at',
+      request.filters.fromDate,
+      request.filters.toDate,
+      studentIds
+    ),
+    getInvoiceRows(
+      supabase,
+      'paid_at',
+      request.filters.fromDate,
+      request.filters.toDate,
+      studentIds
+    ),
+  ]);
+  const queryError = invoiceResult.error ?? paymentResult.error;
+
+  if (queryError) {
+    console.error('Failed to fetch fee report invoices:', queryError.message);
+    return failure('DATABASE_QUERY_FAILED', 'Unable to load report data.');
+  }
 
   return {
-    ...request,
-    summary,
-    trend: [...monthlyCollections.entries()]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([label, amount]) => ({ label, value: fromCents(amount) })),
+    success: true,
+    data: createFeeReport(
+      request,
+      (invoiceResult.data ?? []) as InvoiceReportRow[],
+      (paymentResult.data ?? []) as InvoiceReportRow[]
+    ),
   };
 }
 
-export async function getReportData(input: unknown): Promise<ReportActionResult> {
+async function loadAdmissionReport(
+  supabase: SupabaseServerClient,
+  request: AdmissionReportRequest
+): Promise<ReportActionResult> {
+  const { data, error } = await supabase
+    .from('admissions')
+    .select('status, created_at')
+    .gte('created_at', `${request.filters.fromDate}T00:00:00.000Z`)
+    .lt('created_at', nextDate(request.filters.toDate));
+
+  if (error) {
+    console.error('Failed to fetch admissions report:', error.message);
+    return failure('DATABASE_QUERY_FAILED', 'Unable to load report data.');
+  }
+
+  return {
+    success: true,
+    data: createAdmissionReport(request, (data ?? []) as AdmissionReportRow[]),
+  };
+}
+
+async function loadSnapshotReport(
+  supabase: SupabaseServerClient,
+  request: SnapshotReportRequest
+): Promise<ReportActionResult> {
+  let classQuery = supabase
+    .from('classes')
+    .select('id, name, capacity')
+    .order('name', { ascending: true });
+
+  if (request.filters.classId !== undefined) {
+    classQuery = classQuery.eq('id', request.filters.classId);
+  }
+
+  const [classResult, studentResult] = await Promise.all([
+    classQuery,
+    supabase
+      .from('students')
+      .select('class_id')
+      .eq('status', 'Active')
+      .not('class_id', 'is', null),
+  ]);
+  const queryError = classResult.error ?? studentResult.error;
+
+  if (queryError) {
+    console.error('Failed to fetch enrollment report:', queryError.message);
+    return failure('DATABASE_QUERY_FAILED', 'Unable to load report data.');
+  }
+
+  const classes = (classResult.data ?? []) as ClassReportRow[];
+  const classIds = new Set(classes.map((classroom) => classroom.id));
+  const activeStudents = ((studentResult.data ?? []) as ActiveStudentClassRow[]).filter(
+    (student) => student.class_id !== null && classIds.has(student.class_id)
+  );
+
+  return {
+    success: true,
+    data: createSnapshotReport(request, classes, activeStudents),
+  };
+}
+
+async function loadReportData(input: unknown): Promise<ReportActionResult> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -199,61 +236,32 @@ export async function getReportData(input: unknown): Promise<ReportActionResult>
   }
 
   const request = validation.data;
-  if (request.reportType !== 'fee' && request.reportType !== 'outstanding') {
-    return failure('REPORTS_NOT_READY', 'This report type is not available yet.');
+  if (request.reportType === 'fee' || request.reportType === 'outstanding') {
+    return loadFeeReport(supabase, request);
+  }
+  if (request.reportType === 'admission') {
+    return loadAdmissionReport(supabase, request);
+  }
+  if (request.reportType === 'enrollment' || request.reportType === 'capacity') {
+    return loadSnapshotReport(supabase, request);
   }
 
-  let studentIds: string[] | undefined;
-  if (request.filters.classId !== undefined) {
-    const { data: students, error: studentsError } = await supabase
-      .from('students')
-      .select('id')
-      .eq('class_id', request.filters.classId);
+  return failure('REPORTS_NOT_READY', 'This report type is not available yet.');
+}
 
-    if (studentsError) {
-      console.error('Failed to fetch report class students:', studentsError.message);
-      return failure('DATABASE_QUERY_FAILED', 'Unable to load report data.');
-    }
+export async function getReportData(input: unknown): Promise<ReportActionResult> {
+  return loadReportData(input);
+}
 
-    studentIds = (students ?? []).map((student) => student.id);
-    if (studentIds.length === 0) {
-      return {
-        success: true,
-        data: createFeeReport(request, request.filters.toDate, [], []),
-      };
-    }
-  }
-
-  const [invoiceResult, paymentResult] = await Promise.all([
-    getInvoiceRows(
-      supabase,
-      'created_at',
-      request.filters.fromDate,
-      request.filters.toDate,
-      studentIds
-    ),
-    getInvoiceRows(
-      supabase,
-      'paid_at',
-      request.filters.fromDate,
-      request.filters.toDate,
-      studentIds
-    ),
-  ]);
-
-  const queryError = invoiceResult.error ?? paymentResult.error;
-  if (queryError) {
-    console.error('Failed to fetch fee report invoices:', queryError.message);
-    return failure('DATABASE_QUERY_FAILED', 'Unable to load report data.');
+export async function generateReportCsv(input: unknown): Promise<ReportCsvActionResult> {
+  const result = await loadReportData(input);
+  if (!result.success) {
+    return csvFailure(result.error.code, result.error.message);
   }
 
   return {
     success: true,
-    data: createFeeReport(
-      request,
-      request.filters.toDate,
-      (invoiceResult.data ?? []) as InvoiceReportRow[],
-      (paymentResult.data ?? []) as InvoiceReportRow[]
-    ),
+    filename: getReportCsvFilename(result.data),
+    content: createReportCsv(result.data),
   };
 }

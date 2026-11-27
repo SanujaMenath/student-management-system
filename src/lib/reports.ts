@@ -1,3 +1,4 @@
+// Shared report options and request/response types for the UI and server actions.
 export const REPORT_TYPES = [
   { value: 'enrollment', label: 'Enrollment reports' },
   { value: 'admission', label: 'Admission reports' },
@@ -22,9 +23,15 @@ type DateRangeFilters = Required<Pick<ReportFilters, 'fromDate' | 'toDate'>> &
   Pick<ReportFilters, 'classId'>;
 type SnapshotFilters = Pick<ReportFilters, 'classId'>;
 
-export type ReportRequest =
-  | { reportType: DateRangeReportType; filters: DateRangeFilters }
-  | { reportType: SnapshotReportType; filters: SnapshotFilters };
+type DateRangeReportRequest = {
+  [Type in DateRangeReportType]: { reportType: Type; filters: DateRangeFilters };
+}[DateRangeReportType];
+
+type SnapshotReportRequest = {
+  [Type in SnapshotReportType]: { reportType: Type; filters: SnapshotFilters };
+}[SnapshotReportType];
+
+export type ReportRequest = DateRangeReportRequest | SnapshotReportRequest;
 
 export type ReportValueFormat = 'count' | 'currency' | 'percentage';
 

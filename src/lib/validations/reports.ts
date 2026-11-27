@@ -1,3 +1,4 @@
+// Validates incoming report filters and checks whether a role may access reports.
 import {
   REPORT_TYPES,
   type ReportRequest,
@@ -64,6 +65,13 @@ export function validateReportRequest(
     return {
       success: true,
       data: { reportType, filters: classFilter },
+    };
+  }
+
+  if (reportType === 'admission' && classId !== undefined) {
+    return {
+      success: false,
+      error: 'Admission reports do not support class filters.',
     };
   }
 
