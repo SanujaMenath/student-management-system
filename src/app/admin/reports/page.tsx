@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { getClassOverview } from '@/actions/classes';
+import { generateReportCsv } from '@/actions/reports';
 import { REPORT_TYPES, type ReportType } from '@/lib/reports';
 
 const EXPORT_FORMATS = [
-  { value: 'pdf', label: 'PDF document' },
+  { value: 'pdf', label: 'PDF document (coming later)' },
   { value: 'csv', label: 'CSV spreadsheet' },
 ];
 
@@ -207,9 +208,12 @@ export default function ReportsPage() {
   const [classes, setClasses] = useState<ReportClass[]>([]);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const [exportType, setExportType] = useState<ReportType>('fee');
-  const [exportFormat, setExportFormat] = useState('pdf');
+  const [exportClassValue, setExportClassValue] = useState('all');
+  const [exportFormat, setExportFormat] = useState('csv');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -268,13 +272,50 @@ export default function ReportsPage() {
   const max = Math.max(...trend.map((t) => t.value), 1);
   const meta = TREND_META[reportType];
   const usesMonthlyData = reportType !== 'enrollment' && reportType !== 'capacity';
+  const exportUsesDateRange = exportType !== 'enrollment' && exportType !== 'capacity';
+  const exportUsesClass = exportType !== 'admission';
 
-  const handleExport = () => window.print(); // TODO: server-generated PDF
-
-  const handleExportSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleExportSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setIsExportDialogOpen(false);
-    handleExport();
+    setExportError(null);
+
+    if (exportFormat !== 'csv') {
+      setExportError('PDF export is not available yet. Choose CSV to download this report.');
+      return;
+    }
+
+    const classFilter =
+      exportUsesClass && exportClassValue !== 'all'
+        ? { classId: Number(exportClassValue) }
+        : {};
+    const filters = exportUsesDateRange
+      ? { ...classFilter, fromDate, toDate }
+      : classFilter;
+
+    setIsExporting(true);
+    try {
+      const result = await generateReportCsv({ reportType: exportType, filters });
+      if (!result.success) {
+        setExportError(result.error.message);
+        return;
+      }
+
+      const blob = new Blob([result.content], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = result.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setIsExportDialogOpen(false);
+    } catch (error) {
+      console.error('Failed to generate report CSV:', error);
+      setExportError('Unable to generate the report. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -321,7 +362,12 @@ export default function ReportsPage() {
           />
           <button
             type="button"
-            onClick={() => setIsExportDialogOpen(true)}
+            onClick={() => {
+              setExportType(reportType);
+              setExportClassValue(classValue);
+              setExportError(null);
+              setIsExportDialogOpen(true);
+            }}
             className="h-11 rounded-xl bg-[#0C4A35] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#072B20] focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
           >
             Generate report
@@ -431,10 +477,10 @@ export default function ReportsPage() {
             className="w-full max-w-xl rounded-3xl bg-white p-5 shadow-xl sm:p-7"
           >
             <h2 id="export-dialog-title" className="text-xl font-bold text-slate-900">
-              Export PDF
+              Export report
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Complete the details below to continue.
+              Choose the report filters and download format.
             </p>
 
             <form className="mt-6 space-y-4" onSubmit={handleExportSubmit}>
@@ -446,41 +492,64 @@ export default function ReportsPage() {
                   label="Report type"
                   id="export-type"
                   value={exportType}
-                  onChange={(value) => setExportType(value as ReportType)}
+                  onChange={(value) => {
+                    setExportType(value as ReportType);
+                    setExportError(null);
+                  }}
                   options={REPORT_TYPES}
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {exportUsesDateRange && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-from">
+                      From
+                    </label>
+                    <input
+                      id="export-from"
+                      type="date"
+                      required
+                      max={toDate || undefined}
+                      value={fromDate}
+                      onChange={(event) => setFromDate(event.target.value)}
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-to">
+                      To
+                    </label>
+                    <input
+                      id="export-to"
+                      type="date"
+                      required
+                      min={fromDate || undefined}
+                      value={toDate}
+                      onChange={(event) => setToDate(event.target.value)}
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {exportUsesClass && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-from">
-                    From
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-class">
+                    Class
                   </label>
-                  <input
-                    id="export-from"
-                    type="date"
-                    required
-                    max={toDate || undefined}
-                    value={fromDate}
-                    onChange={(event) => setFromDate(event.target.value)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                  <Select
+                    label="Class"
+                    id="export-class"
+                    value={exportClassValue}
+                    onChange={setExportClassValue}
+                    options={[
+                      { value: 'all', label: 'All classes' },
+                      ...classes.map((c) => ({ value: String(c.id), label: c.name })),
+                    ]}
                   />
                 </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-to">
-                    To
-                  </label>
-                  <input
-                    id="export-to"
-                    type="date"
-                    required
-                    min={fromDate || undefined}
-                    value={toDate}
-                    onChange={(event) => setToDate(event.target.value)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
-                  />
-                </div>
-              </div>
+              )}
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-format">
@@ -490,24 +559,37 @@ export default function ReportsPage() {
                   label="Format"
                   id="export-format"
                   value={exportFormat}
-                  onChange={setExportFormat}
+                  onChange={(value) => {
+                    setExportFormat(value);
+                    setExportError(null);
+                  }}
                   options={EXPORT_FORMATS}
                 />
               </div>
 
+              {exportError && (
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  {exportError}
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsExportDialogOpen(false)}
+                  onClick={() => {
+                    if (!isExporting) setIsExportDialogOpen(false);
+                  }}
+                  disabled={isExporting}
                   className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#0C4A35] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#072B20]"
+                  disabled={isExporting}
+                  className="rounded-xl bg-[#0C4A35] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#072B20] disabled:cursor-wait disabled:opacity-60"
                 >
-                  Generate
+                  {isExporting ? 'Generating…' : 'Generate'}
                 </button>
               </div>
             </form>
