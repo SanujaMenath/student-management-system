@@ -5,9 +5,11 @@ import type { ReportResponse } from '@/lib/reports';
 import {
   createAdmissionReport,
   createFeeReport,
+  createReportPdf,
   createReportCsv,
   createSnapshotReport,
   getReportCsvFilename,
+  getReportPdfFilename,
   type ActiveStudentClassRow,
   type AdmissionReportRequest,
   type AdmissionReportRow,
@@ -40,6 +42,10 @@ export type ReportCsvActionResult =
   | { success: true; filename: string; content: string }
   | { success: false; error: ReportActionError };
 
+export type ReportPdfActionResult =
+  | { success: true; filename: string; contentBase64: string }
+  | { success: false; error: ReportActionError };
+
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
 function failure(code: ReportActionErrorCode, message: string): ReportActionResult {
@@ -50,6 +56,13 @@ function csvFailure(
   code: ReportActionErrorCode,
   message: string
 ): ReportCsvActionResult {
+  return { success: false, error: { code, message } };
+}
+
+function pdfFailure(
+  code: ReportActionErrorCode,
+  message: string
+): ReportPdfActionResult {
   return { success: false, error: { code, message } };
 }
 
@@ -264,4 +277,23 @@ export async function generateReportCsv(input: unknown): Promise<ReportCsvAction
     filename: getReportCsvFilename(result.data),
     content: createReportCsv(result.data),
   };
+}
+
+export async function generateReportPdf(input: unknown): Promise<ReportPdfActionResult> {
+  const result = await loadReportData(input);
+  if (!result.success) {
+    return pdfFailure(result.error.code, result.error.message);
+  }
+
+  try {
+    const pdf = await createReportPdf(result.data);
+    return {
+      success: true,
+      filename: getReportPdfFilename(result.data),
+      contentBase64: pdf.toString('base64'),
+    };
+  } catch (error) {
+    console.error('Failed to generate report PDF:', error);
+    return pdfFailure('DATABASE_QUERY_FAILED', 'Unable to generate the PDF report.');
+  }
 }

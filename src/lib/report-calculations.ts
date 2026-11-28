@@ -1,4 +1,5 @@
-// Converts queried database rows into report summaries, trends, and CSV content.
+// Converts queried database rows into report summaries, trends, CSV, and PDF content.
+import PDFDocument from 'pdfkit';
 import type { ReportMetric, ReportResponse, ReportTrendPoint } from './reports';
 
 export interface InvoiceReportRow {
@@ -225,4 +226,67 @@ export function getReportCsvFilename(report: ReportResponse): string {
       ? `${report.filters.fromDate}_to_${report.filters.toDate}`
       : 'current';
   return `${report.reportType}-report-${suffix}.csv`;
+}
+
+export function getReportPdfFilename(report: ReportResponse): string {
+  const suffix =
+    'fromDate' in report.filters
+      ? `${report.filters.fromDate}_to_${report.filters.toDate}`
+      : 'current';
+  return `${report.reportType}-report-${suffix}.pdf`;
+}
+
+function formatPdfValue(item: ReportMetric): string {
+  if (item.format === 'currency') {
+    return `LKR ${item.value.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  if (item.format === 'percentage') return `${item.value}%`;
+  return String(item.value);
+}
+
+export async function createReportPdf(report: ReportResponse): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const document = new PDFDocument({ size: 'A4', margin: 50 });
+    const chunks: Buffer[] = [];
+
+    document.on('data', (chunk: Buffer) => chunks.push(chunk));
+    document.on('end', () => resolve(Buffer.concat(chunks)));
+    document.on('error', reject);
+
+    document
+      .fontSize(20)
+      .fillColor('#0C4A35')
+      .text(`${report.reportType.charAt(0).toUpperCase()}${report.reportType.slice(1)} Report`, {
+        continued: false,
+      });
+
+    document.moveDown();
+    document.fontSize(11).fillColor('#334155').text('Report summary');
+    document.moveDown(0.5);
+
+    for (const item of report.summary) {
+      document
+        .fontSize(10)
+        .fillColor('#475569')
+        .text(`${item.label}:`, { continued: true })
+        .fillColor('#0F172A')
+        .text(` ${formatPdfValue(item)}`);
+    }
+
+    document.moveDown();
+    document.fontSize(11).fillColor('#334155').text('Trend');
+    document.moveDown(0.5);
+
+    for (const point of report.trend) {
+      document
+        .fontSize(10)
+        .fillColor('#475569')
+        .text(`${point.label}: ${point.value.toLocaleString('en-US')}`);
+    }
+
+    document.end();
+  });
 }

@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { getClassOverview } from '@/actions/classes';
-import { generateReportCsv } from '@/actions/reports';
+import { generateReportCsv, generateReportPdf } from '@/actions/reports';
 import { REPORT_TYPES, type ReportType } from '@/lib/reports';
 
 const EXPORT_FORMATS = [
-  { value: 'pdf', label: 'PDF document (coming later)' },
+  { value: 'pdf', label: 'PDF document' },
   { value: 'csv', label: 'CSV spreadsheet' },
 ];
 
@@ -279,11 +279,6 @@ export default function ReportsPage() {
     event.preventDefault();
     setExportError(null);
 
-    if (exportFormat !== 'csv') {
-      setExportError('PDF export is not available yet. Choose CSV to download this report.');
-      return;
-    }
-
     const classFilter =
       exportUsesClass && exportClassValue !== 'all'
         ? { classId: Number(exportClassValue) }
@@ -294,6 +289,32 @@ export default function ReportsPage() {
 
     setIsExporting(true);
     try {
+      if (exportFormat === 'pdf') {
+        const result = await generateReportPdf({ reportType: exportType, filters });
+        if (!result.success) {
+          setExportError(result.error.message);
+          return;
+        }
+
+        const binary = atob(result.contentBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setIsExportDialogOpen(false);
+        return;
+      }
+
       const result = await generateReportCsv({ reportType: exportType, filters });
       if (!result.success) {
         setExportError(result.error.message);
