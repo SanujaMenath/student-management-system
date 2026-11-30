@@ -49,6 +49,15 @@ export type SnapshotReportRequest = {
   filters: SnapshotFilter;
 };
 
+export function getReportDateBounds(fromDate: string, toDate: string) {
+  const endExclusive = new Date(`${toDate}T00:00:00.000Z`);
+  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+  return {
+    fromInclusive: `${fromDate}T00:00:00.000Z`,
+    toExclusive: endExclusive.toISOString(),
+  };
+}
+
 function toCents(amount: number): number {
   return Math.round(Number(amount) * 100);
 }

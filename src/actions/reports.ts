@@ -9,6 +9,7 @@ import {
   createReportCsv,
   createSnapshotReport,
   getReportCsvFilename,
+  getReportDateBounds,
   getReportPdfFilename,
   type ActiveStudentClassRow,
   type AdmissionReportRequest,
@@ -96,12 +97,6 @@ function historyFailure(
   return { success: false, error: { code, message } };
 }
 
-function nextDate(date: string): string {
-  const next = new Date(`${date}T00:00:00.000Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  return next.toISOString();
-}
-
 async function getInvoiceRows(
   supabase: SupabaseServerClient,
   dateField: 'created_at' | 'paid_at',
@@ -109,12 +104,13 @@ async function getInvoiceRows(
   toDate: string,
   studentIds?: string[]
 ) {
+  const bounds = getReportDateBounds(fromDate, toDate);
   let query = supabase
     .from('fee_invoices')
     .select('amount, amount_paid, due_date, paid_at')
     .in('status', ['pending', 'paid'])
-    .gte(dateField, `${fromDate}T00:00:00.000Z`)
-    .lt(dateField, nextDate(toDate));
+    .gte(dateField, bounds.fromInclusive)
+    .lt(dateField, bounds.toExclusive);
 
   if (studentIds) {
     query = query.in('student_id', studentIds);
@@ -182,11 +178,12 @@ async function loadAdmissionReport(
   supabase: SupabaseServerClient,
   request: AdmissionReportRequest
 ): Promise<ReportActionResult> {
+  const bounds = getReportDateBounds(request.filters.fromDate, request.filters.toDate);
   const { data, error } = await supabase
     .from('admissions')
     .select('status, created_at')
-    .gte('created_at', `${request.filters.fromDate}T00:00:00.000Z`)
-    .lt('created_at', nextDate(request.filters.toDate));
+    .gte('created_at', bounds.fromInclusive)
+    .lt('created_at', bounds.toExclusive);
 
   if (error) {
     console.error('Failed to fetch admissions report:', error.message);
