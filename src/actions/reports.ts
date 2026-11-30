@@ -27,6 +27,8 @@ export type ReportActionErrorCode =
   | 'ACCESS_CHECK_FAILED'
   | 'FORBIDDEN'
   | 'DATABASE_QUERY_FAILED'
+  | 'REPORT_HISTORY_READ_FAILED'
+  | 'REPORT_HISTORY_WRITE_FAILED'
   | 'REPORTS_NOT_READY';
 
 export interface ReportActionError {
@@ -46,9 +48,30 @@ export type ReportPdfActionResult =
   | { success: true; filename: string; contentBase64: string }
   | { success: false; error: ReportActionError };
 
+export interface ReportHistoryEntry {
+  id: string;
+  report_type: string;
+  export_format: 'csv' | 'pdf';
+  file_name: string;
+  from_date: string | null;
+  to_date: string | null;
+  class_id: number | null;
+  generated_at: string;
+}
+
+export type ReportHistoryActionResult =
+  | { success: true; data: ReportHistoryEntry[] }
+  | { success: false; error: ReportActionError };
+
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
-function failure(code: ReportActionErrorCode, message: string): ReportActionResult {
+type ReportActionFailure = { success: false; error: ReportActionError };
+
+type LoadedReportResult =
+  | { success: true; data: ReportResponse; supabase: SupabaseServerClient; generatedBy: string }
+  | ReportActionFailure;
+
+function failure(code: ReportActionErrorCode, message: string): ReportActionFailure {
   return { success: false, error: { code, message } };
 }
 
@@ -63,6 +86,13 @@ function pdfFailure(
   code: ReportActionErrorCode,
   message: string
 ): ReportPdfActionResult {
+  return { success: false, error: { code, message } };
+}
+
+function historyFailure(
+  code: ReportActionErrorCode,
+  message: string
+): ReportHistoryActionResult {
   return { success: false, error: { code, message } };
 }
 
@@ -209,7 +239,7 @@ async function loadSnapshotReport(
   };
 }
 
-async function loadReportData(input: unknown): Promise<ReportActionResult> {
+async function loadReportData(input: unknown): Promise<LoadedReportResult> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -250,20 +280,110 @@ async function loadReportData(input: unknown): Promise<ReportActionResult> {
 
   const request = validation.data;
   if (request.reportType === 'fee' || request.reportType === 'outstanding') {
-    return loadFeeReport(supabase, request);
+    const report = await loadFeeReport(supabase, request);
+    return report.success
+      ? { ...report, supabase, generatedBy: user.id }
+      : report;
   }
   if (request.reportType === 'admission') {
-    return loadAdmissionReport(supabase, request);
+    const report = await loadAdmissionReport(supabase, request);
+    return report.success
+      ? { ...report, supabase, generatedBy: user.id }
+      : report;
   }
   if (request.reportType === 'enrollment' || request.reportType === 'capacity') {
-    return loadSnapshotReport(supabase, request);
+    const report = await loadSnapshotReport(supabase, request);
+    return report.success
+      ? { ...report, supabase, generatedBy: user.id }
+      : report;
   }
 
   return failure('REPORTS_NOT_READY', 'This report type is not available yet.');
 }
 
 export async function getReportData(input: unknown): Promise<ReportActionResult> {
-  return loadReportData(input);
+  const result = await loadReportData(input);
+  return result.success
+    ? { success: true, data: result.data }
+    : result;
+}
+
+async function saveReportHistory(
+  supabase: SupabaseServerClient,
+  generatedBy: string,
+  report: ReportResponse,
+  exportFormat: 'csv' | 'pdf',
+  filename: string
+): Promise<ReportActionFailure | null> {
+  const hasDateRange =
+    report.reportType !== 'enrollment' && report.reportType !== 'capacity';
+  const { error } = await supabase.from('report_history').insert({
+    report_type: report.reportType,
+    export_format: exportFormat,
+    file_name: filename,
+    from_date: hasDateRange ? report.filters.fromDate : null,
+    to_date: hasDateRange ? report.filters.toDate : null,
+    class_id: report.filters.classId ?? null,
+    generated_by: generatedBy,
+  });
+
+  if (error) {
+    console.error('Failed to save report history:', error.message);
+    return failure(
+      'REPORT_HISTORY_WRITE_FAILED',
+      'The report was generated, but its history could not be saved.'
+    );
+  }
+
+  return null;
+}
+
+export async function getReportHistory(): Promise<ReportHistoryActionResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authenticationError,
+  } = await supabase.auth.getUser();
+
+  if (authenticationError) {
+    console.error('Failed to authenticate report history request:', authenticationError.message);
+    return historyFailure(
+      'AUTHENTICATION_FAILED',
+      'Unable to verify your sign-in. Please try again.'
+    );
+  }
+
+  if (!user) {
+    return historyFailure('UNAUTHENTICATED', 'Authentication is required to view report history.');
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error('Failed to verify report history access:', profileError.message);
+    return historyFailure('ACCESS_CHECK_FAILED', 'Unable to verify report access.');
+  }
+
+  if (!isAuthorizedReportRole(profile?.role)) {
+    return historyFailure('FORBIDDEN', 'Administrator access is required to view report history.');
+  }
+
+  const { data, error } = await supabase
+    .from('report_history')
+    .select('id, report_type, export_format, file_name, from_date, to_date, class_id, generated_at')
+    .order('generated_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    console.error('Failed to fetch report history:', error.message);
+    return historyFailure('REPORT_HISTORY_READ_FAILED', 'Unable to load report history.');
+  }
+
+  return { success: true, data: (data ?? []) as ReportHistoryEntry[] };
 }
 
 export async function generateReportCsv(input: unknown): Promise<ReportCsvActionResult> {
@@ -272,9 +392,19 @@ export async function generateReportCsv(input: unknown): Promise<ReportCsvAction
     return csvFailure(result.error.code, result.error.message);
   }
 
+  const filename = getReportCsvFilename(result.data);
+  const historyError = await saveReportHistory(
+    result.supabase,
+    result.generatedBy,
+    result.data,
+    'csv',
+    filename
+  );
+  if (historyError) return csvFailure(historyError.error.code, historyError.error.message);
+
   return {
     success: true,
-    filename: getReportCsvFilename(result.data),
+    filename,
     content: createReportCsv(result.data),
   };
 }
@@ -287,9 +417,19 @@ export async function generateReportPdf(input: unknown): Promise<ReportPdfAction
 
   try {
     const pdf = await createReportPdf(result.data);
+    const filename = getReportPdfFilename(result.data);
+    const historyError = await saveReportHistory(
+      result.supabase,
+      result.generatedBy,
+      result.data,
+      'pdf',
+      filename
+    );
+    if (historyError) return pdfFailure(historyError.error.code, historyError.error.message);
+
     return {
       success: true,
-      filename: getReportPdfFilename(result.data),
+      filename,
       contentBase64: pdf.toString('base64'),
     };
   } catch (error) {
