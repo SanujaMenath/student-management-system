@@ -36,45 +36,70 @@ CREATE INDEX IF NOT EXISTS idx_report_history_report_type
 
 ALTER TABLE public.report_history ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Admins can view report history" ON public.report_history;
-CREATE POLICY "Admins can view report history"
-  ON public.report_history
-  FOR SELECT
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1
-      FROM public.profiles
-      WHERE profiles.id = auth.uid()
-        AND profiles.role = 'admin'
-    )
-  );
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'report_history'
+      AND policyname = 'Admins can view report history'
+  ) THEN
+    CREATE POLICY "Admins can view report history"
+      ON public.report_history
+      FOR SELECT
+      TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1
+          FROM public.profiles
+          WHERE profiles.id = auth.uid()
+            AND profiles.role = 'admin'
+        )
+      );
+  END IF;
 
-DROP POLICY IF EXISTS "Admins can create report history" ON public.report_history;
-CREATE POLICY "Admins can create report history"
-  ON public.report_history
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    generated_by = auth.uid()
-    AND EXISTS (
-      SELECT 1
-      FROM public.profiles
-      WHERE profiles.id = auth.uid()
-        AND profiles.role = 'admin'
-    )
-  );
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'report_history'
+      AND policyname = 'Admins can create report history'
+  ) THEN
+    CREATE POLICY "Admins can create report history"
+      ON public.report_history
+      FOR INSERT
+      TO authenticated
+      WITH CHECK (
+        generated_by = auth.uid()
+        AND EXISTS (
+          SELECT 1
+          FROM public.profiles
+          WHERE profiles.id = auth.uid()
+            AND profiles.role = 'admin'
+        )
+      );
+  END IF;
 
-DROP POLICY IF EXISTS "Admins can delete report history" ON public.report_history;
-CREATE POLICY "Admins can delete report history"
-  ON public.report_history
-  FOR DELETE
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1
-      FROM public.profiles
-      WHERE profiles.id = auth.uid()
-        AND profiles.role = 'admin'
-    )
-  );
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'report_history'
+      AND policyname = 'Admins can delete report history'
+  ) THEN
+    CREATE POLICY "Admins can delete report history"
+      ON public.report_history
+      FOR DELETE
+      TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1
+          FROM public.profiles
+          WHERE profiles.id = auth.uid()
+            AND profiles.role = 'admin'
+        )
+      );
+  END IF;
+END
+$$;

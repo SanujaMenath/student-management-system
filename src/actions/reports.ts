@@ -60,8 +60,16 @@ export interface ReportHistoryEntry {
   generated_at: string;
 }
 
+export interface ReportHistoryPage {
+  items: ReportHistoryEntry[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 export type ReportHistoryActionResult =
-  | { success: true; data: ReportHistoryEntry[] }
+  | { success: true; data: ReportHistoryPage }
   | { success: false; error: ReportActionError };
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
@@ -335,7 +343,11 @@ async function saveReportHistory(
   return null;
 }
 
-export async function getReportHistory(): Promise<ReportHistoryActionResult> {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export async function getReportHistory(input: unknown = {}): Promise<ReportHistoryActionResult> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -369,18 +381,68 @@ export async function getReportHistory(): Promise<ReportHistoryActionResult> {
     return historyFailure('FORBIDDEN', 'Administrator access is required to view report history.');
   }
 
-  const { data, error } = await supabase
+  if (!isRecord(input)) {
+    return historyFailure('INVALID_REQUEST', 'Invalid report history filters.');
+  }
+
+  const page = input.page === undefined ? 1 : input.page;
+  const pageSize = input.pageSize === undefined ? 10 : input.pageSize;
+  const search = input.search === undefined ? '' : input.search;
+
+  if (
+    typeof page !== 'number' ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    typeof pageSize !== 'number' ||
+    !Number.isSafeInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > 50 ||
+    typeof search !== 'string' ||
+    search.length > 100
+  ) {
+    return historyFailure('INVALID_REQUEST', 'Invalid report history filters.');
+  }
+
+  const searchTerm = search.replace(/[^a-zA-Z0-9 -]/g, ' ').replace(/\s+/g, ' ').trim();
+  const start = (page - 1) * pageSize;
+  if (!Number.isSafeInteger(start)) {
+    return historyFailure('INVALID_REQUEST', 'Requested report history page is out of range.');
+  }
+
+  let historyQuery = supabase
     .from('report_history')
-    .select('id, report_type, export_format, file_name, from_date, to_date, class_id, generated_at')
+    .select(
+      'id, report_type, export_format, file_name, from_date, to_date, class_id, generated_at',
+      { count: 'exact' }
+    )
     .order('generated_at', { ascending: false })
-    .limit(50);
+    .range(start, start + pageSize - 1);
+
+  if (searchTerm) {
+    const pattern = `%${searchTerm}%`;
+    historyQuery = historyQuery.or(
+      `report_type.ilike.${pattern},export_format.ilike.${pattern},file_name.ilike.${pattern}`
+    );
+  }
+
+  const { data, count, error } = await historyQuery;
 
   if (error) {
     console.error('Failed to fetch report history:', error.message);
     return historyFailure('REPORT_HISTORY_READ_FAILED', 'Unable to load report history.');
   }
 
-  return { success: true, data: (data ?? []) as ReportHistoryEntry[] };
+  const total = count ?? 0;
+  return {
+    success: true,
+    data: {
+      items: (data ?? []) as ReportHistoryEntry[],
+      page,
+      pageSize,
+      total,
+      totalPages: Math.ceil(total / pageSize),
+    },
+  };
 }
 
 export async function generateReportCsv(input: unknown): Promise<ReportCsvActionResult> {

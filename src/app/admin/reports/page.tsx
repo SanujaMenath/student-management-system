@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getClassOverview } from '@/actions/classes';
 import {
   generateReportCsv,
@@ -20,6 +20,8 @@ const EXPORT_FORMATS = [
   { value: 'pdf', label: 'PDF document' },
   { value: 'csv', label: 'CSV spreadsheet' },
 ];
+
+const REPORT_HISTORY_PAGE_SIZE = 10;
 
 interface ReportClass {
   id: number;
@@ -83,6 +85,23 @@ function formatPeriod(report: ReportHistoryEntry): string {
   return `${report.from_date} – ${report.to_date}`;
 }
 
+function highlightHistoryMatch(value: string, search: string): ReactNode {
+  const searchTerm = search.replace(/[^a-zA-Z0-9 -]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!searchTerm) return value;
+
+  const escapedSearchTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = value.split(new RegExp(`(${escapedSearchTerm})`, 'gi'));
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      <mark key={index} className="rounded bg-amber-200 px-0.5 text-slate-900">
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
 function Select({
   value,
   onChange,
@@ -140,6 +159,10 @@ export default function ReportsPage() {
   const [reportHistory, setReportHistory] = useState<ReportHistoryEntry[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyTotalPages, setHistoryTotalPages] = useState(0);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const [exportType, setExportType] = useState<ReportType>('fee');
   const [exportClassValue, setExportClassValue] = useState('all');
@@ -166,28 +189,52 @@ export default function ReportsPage() {
         if (active) setClassError('Unable to load classes for report filters.');
       });
 
-    getReportHistory()
-      .then((result) => {
-        if (!active) return;
-        if (result.success) {
-          setReportHistory(result.data);
-          setHistoryError(null);
-        } else {
-          setHistoryError(result.error.message);
-        }
-      })
-      .catch((error) => {
-        console.error('Failed to load report history:', error);
-        if (active) setHistoryError('Unable to load recent reports.');
-      })
-      .finally(() => {
-        if (active) setIsLoadingHistory(false);
-      });
-
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setIsLoadingHistory(true);
+      getReportHistory({
+        page: historyPage,
+        pageSize: REPORT_HISTORY_PAGE_SIZE,
+        search: historySearch,
+      })
+        .then((result) => {
+          if (!active) return;
+          if (result.success) {
+            setReportHistory(result.data.items);
+            setHistoryTotal(result.data.total);
+            setHistoryTotalPages(result.data.totalPages);
+            setHistoryError(null);
+          } else {
+            setReportHistory([]);
+            setHistoryTotal(0);
+            setHistoryTotalPages(0);
+            setHistoryError(result.error.message);
+          }
+        })
+        .catch((error) => {
+          console.error('Failed to load report history:', error);
+          if (!active) return;
+          setReportHistory([]);
+          setHistoryTotal(0);
+          setHistoryTotalPages(0);
+          setHistoryError('Unable to load recent reports.');
+        })
+        .finally(() => {
+          if (active) setIsLoadingHistory(false);
+        });
+    }, historySearch ? 300 : 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [historyPage, historySearch]);
 
   const usesMonthlyData = usesDateRange(reportType);
   const reportSupportsClass = supportsClassFilter(reportType);
@@ -210,15 +257,27 @@ export default function ReportsPage() {
   const refreshHistory = async () => {
     setIsLoadingHistory(true);
     try {
-      const result = await getReportHistory();
+      const result = await getReportHistory({
+        page: historyPage,
+        pageSize: REPORT_HISTORY_PAGE_SIZE,
+        search: historySearch,
+      });
       if (result.success) {
-        setReportHistory(result.data);
+        setReportHistory(result.data.items);
+        setHistoryTotal(result.data.total);
+        setHistoryTotalPages(result.data.totalPages);
         setHistoryError(null);
       } else {
+        setReportHistory([]);
+        setHistoryTotal(0);
+        setHistoryTotalPages(0);
         setHistoryError(result.error.message);
       }
     } catch (error) {
       console.error('Failed to refresh report history:', error);
+      setReportHistory([]);
+      setHistoryTotal(0);
+      setHistoryTotalPages(0);
       setHistoryError('Unable to load recent reports.');
     } finally {
       setIsLoadingHistory(false);
@@ -321,16 +380,22 @@ export default function ReportsPage() {
       {/* Filters */}
       <div className="rounded-3xl border border-slate-100 bg-white p-4 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] sm:p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Select
-            label="Report type"
-            value={reportType}
-            onChange={(v) => {
-              setReportType(v as ReportType);
-              setReportData(null);
-              setReportError(null);
-            }}
-            options={REPORT_TYPES}
-          />
+          <div>
+            <label htmlFor="report-type" className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Report type
+            </label>
+            <Select
+              id="report-type"
+              label="Report type"
+              value={reportType}
+              onChange={(v) => {
+                setReportType(v as ReportType);
+                setReportData(null);
+                setReportError(null);
+              }}
+              options={REPORT_TYPES}
+            />
+          </div>
           {usesMonthlyData && (
             <>
               <div>
@@ -371,19 +436,25 @@ export default function ReportsPage() {
             </>
           )}
           {reportSupportsClass && (
-            <Select
-              label="Class"
-              value={classValue}
-              onChange={(value) => {
-                setClassValue(value);
-                setReportData(null);
-                setReportError(null);
-              }}
-              options={[
-                { value: 'all', label: 'All classes' },
-                ...classes.map((c) => ({ value: String(c.id), label: c.name })),
-              ]}
-            />
+            <div>
+              <label htmlFor="report-class" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Class
+              </label>
+              <Select
+                id="report-class"
+                label="Class"
+                value={classValue}
+                onChange={(value) => {
+                  setClassValue(value);
+                  setReportData(null);
+                  setReportError(null);
+                }}
+                options={[
+                  { value: 'all', label: 'All classes' },
+                  ...classes.map((c) => ({ value: String(c.id), label: c.name })),
+                ]}
+              />
+            </div>
           )}
         </div>
         {classError && (
@@ -526,6 +597,23 @@ export default function ReportsPage() {
           </button>
         </div>
 
+        <div className="border-b border-slate-100 p-4 sm:px-6">
+          <label htmlFor="report-history-search" className="sr-only">
+            Search report history
+          </label>
+          <input
+            id="report-history-search"
+            type="search"
+            value={historySearch}
+            onChange={(event) => {
+              setHistorySearch(event.target.value);
+              setHistoryPage(1);
+            }}
+            placeholder="Search reports by name, file, or format..."
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 sm:max-w-sm"
+          />
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full min-w-[600px] text-left">
             <thead>
@@ -553,7 +641,9 @@ export default function ReportsPage() {
               ) : reportHistory.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
-                    No reports have been exported yet.
+                    {historySearch
+                      ? 'No reports match your search.'
+                      : 'No reports have been exported yet.'}
                   </td>
                 </tr>
               ) : (
@@ -569,9 +659,18 @@ export default function ReportsPage() {
 
                   return (
                     <tr key={report.id} className="transition hover:bg-slate-50/70">
-                      <td className="px-5 py-4 font-semibold text-slate-800 sm:px-6">{reportLabel}</td>
-                      <td className="px-5 py-4 uppercase text-slate-600">{report.export_format}</td>
-                      <td className="px-5 py-4 text-slate-600">{formatPeriod(report)}</td>
+                      <td className="px-5 py-4 font-semibold text-slate-800 sm:px-6">
+                        <div>{highlightHistoryMatch(reportLabel, historySearch)}</div>
+                        <div className="mt-1 break-all text-[10px] font-normal text-slate-400">
+                          {highlightHistoryMatch(report.file_name, historySearch)}
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 uppercase text-slate-600">
+                        {highlightHistoryMatch(report.export_format, historySearch)}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {highlightHistoryMatch(formatPeriod(report), historySearch)}
+                      </td>
                       <td className="px-5 py-4 text-slate-600">{classLabel}</td>
                       <td className="px-5 py-4 text-slate-500 sm:px-6">
                         {new Date(report.generated_at).toLocaleString('en-GB')}
@@ -582,6 +681,35 @@ export default function ReportsPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-xs text-slate-500">
+            Showing {historyTotal === 0 ? 0 : (historyPage - 1) * REPORT_HISTORY_PAGE_SIZE + 1}
+            {'–'}
+            {Math.min(historyPage * REPORT_HISTORY_PAGE_SIZE, historyTotal)} of {historyTotal} reports
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="mr-2 text-xs text-slate-500">
+              Page {historyTotalPages === 0 ? 0 : historyPage} of {historyTotalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setHistoryPage((page) => Math.max(page - 1, 1))}
+              disabled={isLoadingHistory || historyPage <= 1}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryPage((page) => Math.min(page + 1, historyTotalPages))}
+              disabled={isLoadingHistory || historyPage >= historyTotalPages}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
         </div>
       </section>
 
