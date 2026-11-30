@@ -266,11 +266,33 @@ export async function createReportPdf(report: ReportResponse): Promise<Buffer> {
     document.on('error', reject);
 
     document
+      .font('Helvetica-Bold')
+      .fontSize(13)
+      .fillColor('#0F172A')
+      .text('HANDAHAMY');
+
+    document
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor('#64748B')
+      .text('EDUCATIONAL INSTITUTE');
+
+    document.moveDown(0.75);
+
+    document
+      .font('Helvetica-Bold')
       .fontSize(20)
       .fillColor('#0C4A35')
       .text(`${report.reportType.charAt(0).toUpperCase()}${report.reportType.slice(1)} Report`, {
         continued: false,
       });
+
+    document
+      .moveDown(0.25)
+      .font('Helvetica')
+      .fontSize(9)
+      .fillColor('#64748B')
+      .text(`Generated on: ${new Date().toISOString().slice(0, 10)} (UTC)`);
 
     document.moveDown();
     document.fontSize(11).fillColor('#334155').text('Report summary');

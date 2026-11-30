@@ -80,6 +80,17 @@ function formatTrendValue(reportType: ReportType, value: number): string {
   return value.toLocaleString('en-US');
 }
 
+function formatAxisValue(reportType: ReportType, value: number): string {
+  const formattedValue = new Intl.NumberFormat('en-US', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(value);
+
+  if (reportType === 'fee' || reportType === 'outstanding') return `LKR ${formattedValue}`;
+  if (reportType === 'attendance') return `${formattedValue}%`;
+  return formattedValue;
+}
+
 function formatPeriod(report: ReportHistoryEntry): string {
   if (!report.from_date || !report.to_date) return 'Current snapshot';
   return `${report.from_date} – ${report.to_date}`;
@@ -239,7 +250,21 @@ export default function ReportsPage() {
   const usesMonthlyData = usesDateRange(reportType);
   const reportSupportsClass = supportsClassFilter(reportType);
   const trend = reportData?.trend ?? [];
-  const max = Math.max(...trend.map((t) => t.value), 1);
+  const peakValue = Math.max(...trend.map((point) => point.value), 0);
+  const rawAxisStep = peakValue / 4;
+  const axisMagnitude = rawAxisStep > 0 ? 10 ** Math.floor(Math.log10(rawAxisStep)) : 1;
+  const normalizedAxisStep = rawAxisStep / axisMagnitude;
+  const niceAxisStep =
+    peakValue === 0
+      ? 1
+      : ([1, 2, 2.5, 5, 10].find((step) => normalizedAxisStep <= step) ?? 10) *
+        axisMagnitude;
+  const axisMax =
+    peakValue === 0 ? 1 : Math.ceil(peakValue / niceAxisStep) * niceAxisStep;
+  const axisTicks = Array.from(
+    { length: Math.round(axisMax / niceAxisStep) + 1 },
+    (_, index) => index * niceAxisStep
+  );
   const meta = TREND_META[reportType];
   const exportUsesDateRange = usesDateRange(exportType);
   const exportUsesClass = supportsClassFilter(exportType);
@@ -515,34 +540,60 @@ export default function ReportsPage() {
             </div>
           ) : (
             <>
-              <div
-                aria-label={meta.title}
-                className="mt-6 flex h-[250px] items-end"
-                role="img"
-              >
-                {trend.map((point, index) => (
-                  <div
-                    key={`${point.label}-${index}`}
-                    className="flex h-full flex-1 items-end justify-center"
-                    title={`${point.label}: ${formatTrendValue(reportType, point.value)}`}
-                  >
+              <div className="mt-6 grid grid-cols-[72px_minmax(0,1fr)] gap-x-2">
+                <div className="relative h-[250px]" aria-hidden="true">
+                  {axisTicks.map((tick) => (
+                    <span
+                      key={tick}
+                      className="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-[10px] leading-none text-slate-400"
+                      style={{ bottom: `${(tick / axisMax) * 100}%` }}
+                    >
+                      {formatAxisValue(reportType, tick)}
+                    </span>
+                  ))}
+                </div>
+                <div
+                  aria-label={`${meta.title}. Vertical scale from ${formatAxisValue(
+                    reportType,
+                    0
+                  )} to ${formatAxisValue(reportType, axisMax)}.`}
+                  className="relative h-[250px]"
+                  role="img"
+                >
+                  {axisTicks.map((tick) => (
                     <div
-                      className="w-11 rounded-t-md bg-[#0C4A35] transition-[height] duration-500"
-                      style={{ height: `${(point.value / max) * 89}%` }}
+                      key={tick}
+                      className="absolute inset-x-0 border-t border-dashed border-slate-200"
+                      style={{ top: `${100 - (tick / axisMax) * 100}%` }}
                     />
+                  ))}
+                  <div className="absolute inset-0 z-10 flex items-end">
+                    {trend.map((point, index) => (
+                      <div
+                        key={`${point.label}-${index}`}
+                        className="flex h-full flex-1 items-end justify-center"
+                        title={`${point.label}: ${formatTrendValue(reportType, point.value)}`}
+                      >
+                        <div
+                          className="w-11 rounded-t-md bg-[#0C4A35] transition-[height] duration-500"
+                          style={{ height: `${(point.value / axisMax) * 100}%` }}
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <div className="mt-3 flex">
-                {trend.map((point, index) => (
-                  <span
-                    key={`${point.label}-${index}`}
-                    title={point.label}
-                    className="min-w-0 flex-1 truncate px-1 text-center text-xs font-medium text-slate-400"
-                  >
-                    {point.label}
-                  </span>
-                ))}
+                </div>
+                <div aria-hidden="true" />
+                <div className="mt-3 flex">
+                  {trend.map((point, index) => (
+                    <span
+                      key={`${point.label}-${index}`}
+                      title={point.label}
+                      className="min-w-0 flex-1 truncate px-1 text-center text-xs font-medium text-slate-400"
+                    >
+                      {point.label}
+                    </span>
+                  ))}
+                </div>
               </div>
             </>
           )}
