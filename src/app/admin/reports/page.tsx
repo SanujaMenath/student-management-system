@@ -1,51 +1,33 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getClassOverview } from '@/actions/classes';
-
-type ReportType = 'enrollment' | 'admission' | 'fee' | 'outstanding' | 'attendance' | 'capacity';
-
-const REPORT_TYPES: { value: ReportType; label: string }[] = [
-  { value: 'enrollment', label: 'Enrollment reports' },
-  { value: 'admission', label: 'Admission reports' },
-  { value: 'fee', label: 'Fee collection reports' },
-  { value: 'outstanding', label: 'Outstanding reports' },
-  { value: 'attendance', label: 'Attendance reports' },
-  { value: 'capacity', label: 'Class capacity reports' },
-];
+import {
+  generateReportCsv,
+  generateReportPdf,
+  getReportData,
+  getReportHistory,
+  type ReportHistoryEntry,
+} from '@/actions/reports';
+import {
+  REPORT_TYPES,
+  type ReportMetric,
+  type ReportResponse,
+  type ReportType,
+} from '@/lib/reports';
 
 const EXPORT_FORMATS = [
   { value: 'pdf', label: 'PDF document' },
   { value: 'csv', label: 'CSV spreadsheet' },
 ];
 
-const MONTHS = [
-  'October 2024',
-  'November 2024',
-  'December 2024',
-  'January 2025',
-  'February 2025',
-  'March 2025',
-];
+const REPORT_HISTORY_PAGE_SIZE = 10;
 
 interface ReportClass {
   id: number;
   name: string;
   capacity: number;
-  enrolled: number;
 }
-
-const SAMPLE_RECENT_REPORTS = [
-  { name: 'Fee collection reports', period: 'March 2025', className: 'All classes', generated: '31 Mar 2025' },
-  { name: 'Attendance reports', period: 'February 2025', className: 'All classes', generated: '28 Feb 2025' },
-  { name: 'Enrollment reports', period: 'January 2025', className: 'All classes', generated: '31 Jan 2025' },
-];
-
-// Mock data aligned with MONTHS. Replace with Supabase queries.
-const FEE_COLLECTED = [428000, 531000, 472000, 634000, 575000, 658000];
-const FEE_BILLED = [760000, 800000, 790000, 830000, 820000, 844000];
-const ADMISSIONS = [18, 22, 9, 41, 27, 24];
-const ATTENDANCE = [94, 93, 89, 95, 94, 96];
 
 const TREND_META: Record<ReportType, { eyebrow: string; title: string }> = {
   enrollment: { eyebrow: 'Current enrollment', title: 'Enrollment by class' },
@@ -56,114 +38,79 @@ const TREND_META: Record<ReportType, { eyebrow: string; title: string }> = {
   capacity: { eyebrow: 'Current enrollment', title: 'Capacity by class' },
 };
 
-const lkr = (n: number) => `LKR ${Math.round(n).toLocaleString('en-US')}`;
-
-function getTrend(
-  type: ReportType,
-  factor: number,
-  classes: ReportClass[],
-  selectedClassId: string
-) {
-  if (type === 'capacity' || type === 'enrollment') {
-    const filteredClasses = selectedClassId === 'all'
-      ? classes
-      : classes.filter((c) => String(c.id) === selectedClassId);
-    return filteredClasses.map((c) => ({
-      label: c.name,
-      value: type === 'capacity' ? c.capacity : c.enrolled,
-    }));
-  }
-
-  const src =
-    type === 'fee'
-      ? FEE_COLLECTED
-      : type === 'outstanding'
-        ? FEE_BILLED.map((billed, i) => billed - FEE_COLLECTED[i])
-        : type === 'admission'
-          ? ADMISSIONS
-          : ATTENDANCE;
-  return MONTHS.map((m, i) => ({
-    label: m.slice(0, 3),
-    value: type === 'attendance' ? src[i] : Math.round(src[i] * factor),
-  }));
+function todayDate(): string {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
 }
 
-function getSummary(
-  type: ReportType,
-  i: number,
-  factor: number,
-  classStats: { name: string; capacity: number; enrolled: number; count: number }
-) {
-  if (type === 'fee') {
-    const billed = FEE_BILLED[i] * factor;
-    const collected = FEE_COLLECTED[i] * factor;
-    return [
-      { label: 'Total billed', value: lkr(billed) },
-      { label: 'Collected', value: lkr(collected) },
-      { label: 'Outstanding', value: lkr(billed - collected) },
-      { label: 'Collection rate', value: `${Math.round((collected / billed) * 100)}%` },
-    ];
-  }
-  if (type === 'outstanding') {
-    const billed = FEE_BILLED[i] * factor;
-    const collected = FEE_COLLECTED[i] * factor;
-    return [
-      { label: 'Outstanding fees', value: lkr(billed - collected) },
-      { label: 'Total billed', value: lkr(billed) },
-      { label: 'Collected', value: lkr(collected) },
-      { label: 'Collection rate', value: `${Math.round((collected / billed) * 100)}%` },
-    ];
-  }
-  if (type === 'admission') {
-    const total = Math.round(ADMISSIONS[i] * factor);
-    const approved = Math.round(total * 0.75);
-    const pending = Math.round(total * 0.2);
-    return [
-      { label: 'Applications', value: String(total) },
-      { label: 'Approved', value: String(approved) },
-      { label: 'Pending', value: String(pending) },
-      { label: 'Rejected', value: String(Math.max(total - approved - pending, 0)) },
-    ];
-  }
-  if (type === 'enrollment') {
-    const available = Math.max(classStats.capacity - classStats.enrolled, 0);
-    const enrollmentRate = classStats.capacity
-      ? Math.round((classStats.enrolled / classStats.capacity) * 100)
-      : 0;
-    return [
-      { label: 'Students enrolled', value: String(classStats.enrolled) },
-      { label: 'Class capacity', value: String(classStats.capacity) },
-      { label: 'Seats available', value: String(available) },
-      { label: 'Enrollment rate', value: `${enrollmentRate}%` },
-    ];
-  }
-  if (type === 'capacity') {
-    const available = Math.max(classStats.capacity - classStats.enrolled, 0);
-    const utilization = classStats.capacity
-      ? Math.round((classStats.enrolled / classStats.capacity) * 100)
-      : 0;
-    return [
-      { label: 'Classes', value: String(classStats.count) },
-      { label: 'Total capacity', value: String(classStats.capacity) },
-      { label: 'Students enrolled', value: String(classStats.enrolled) },
-      { label: 'Seats available', value: `${available} (${utilization}% utilized)` },
-    ];
-  }
-  const rate = ATTENDANCE[i];
-  return [
-    { label: 'Average attendance', value: `${rate}%` },
-    { label: 'Absent (avg/day)', value: `${100 - rate}%` },
-    { label: 'Working days', value: '22' },
-    { label: 'Late arrivals', value: `${Math.round((100 - rate) * 1.5)}%` },
-  ];
+function firstDayOfCurrentMonth(): string {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
 }
 
-function formatValue(type: ReportType, v: number) {
-  return type === 'fee' || type === 'outstanding'
-    ? lkr(v)
-    : type === 'attendance'
-      ? `${v}%`
-      : String(v);
+function usesDateRange(type: ReportType): boolean {
+  return type !== 'enrollment' && type !== 'capacity';
+}
+
+function supportsClassFilter(type: ReportType): boolean {
+  return type !== 'admission';
+}
+
+function formatMetric(metric: ReportMetric): string {
+  if (metric.format === 'currency') {
+    return `LKR ${metric.value.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  if (metric.format === 'percentage') return `${metric.value}%`;
+  return metric.value.toLocaleString('en-US');
+}
+
+function formatTrendValue(reportType: ReportType, value: number): string {
+  if (reportType === 'fee' || reportType === 'outstanding') {
+    return `LKR ${value.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  if (reportType === 'attendance') return `${value}%`;
+  return value.toLocaleString('en-US');
+}
+
+function formatAxisValue(reportType: ReportType, value: number): string {
+  const formattedValue = new Intl.NumberFormat('en-US', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(value);
+
+  if (reportType === 'fee' || reportType === 'outstanding') return `LKR ${formattedValue}`;
+  if (reportType === 'attendance') return `${formattedValue}%`;
+  return formattedValue;
+}
+
+function formatPeriod(report: ReportHistoryEntry): string {
+  if (!report.from_date || !report.to_date) return 'Current snapshot';
+  return `${report.from_date} – ${report.to_date}`;
+}
+
+function highlightHistoryMatch(value: string, search: string): ReactNode {
+  const searchTerm = search.replace(/[^a-zA-Z0-9 -]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!searchTerm) return value;
+
+  const escapedSearchTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = value.split(new RegExp(`(${escapedSearchTerm})`, 'gi'));
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      <mark key={index} className="rounded bg-amber-200 px-0.5 text-slate-900">
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
 }
 
 function Select({
@@ -175,7 +122,7 @@ function Select({
 }: {
   value: string;
   onChange: (v: string) => void;
-  options: { value: string; label: string }[];
+  options: readonly { value: string; label: string }[];
   label: string;
   id?: string;
 }) {
@@ -212,14 +159,27 @@ function Select({
 
 export default function ReportsPage() {
   const [reportType, setReportType] = useState<ReportType>('fee');
-  const [month, setMonth] = useState('March 2025');
   const [classValue, setClassValue] = useState('all');
   const [classes, setClasses] = useState<ReportClass[]>([]);
+  const [fromDate, setFromDate] = useState(firstDayOfCurrentMonth);
+  const [toDate, setToDate] = useState(todayDate);
+  const [reportData, setReportData] = useState<ReportResponse | null>(null);
+  const [isLoadingReport, setIsLoadingReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [classError, setClassError] = useState<string | null>(null);
+  const [reportHistory, setReportHistory] = useState<ReportHistoryEntry[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyTotalPages, setHistoryTotalPages] = useState(0);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const [exportType, setExportType] = useState<ReportType>('fee');
-  const [exportFormat, setExportFormat] = useState('pdf');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [exportClassValue, setExportClassValue] = useState('all');
+  const [exportFormat, setExportFormat] = useState('csv');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -231,60 +191,205 @@ export default function ReportsPage() {
               id: row.id,
               name: row.name,
               capacity: row.capacity,
-              enrolled: row.students?.[0]?.count ?? 0,
             }))
           );
         }
       })
-      .catch((error) => console.error('Failed to load report classes:', error));
+      .catch((error) => {
+        console.error('Failed to load report classes:', error);
+        if (active) setClassError('Unable to load classes for report filters.');
+      });
 
     return () => {
       active = false;
     };
   }, []);
 
-  const selectedClass = classes.find((c) => String(c.id) === classValue);
-  const totalEnrollment = classes.reduce((total, c) => total + c.enrolled, 0);
-  const totalCapacity = classes.reduce((total, c) => total + c.capacity, 0);
-  const classStats = useMemo(
-    () =>
-      selectedClass
-        ? { ...selectedClass, count: 1 }
-        : {
-            name: 'All classes',
-            capacity: totalCapacity,
-            enrolled: totalEnrollment,
-            count: classes.length,
-          },
-    [selectedClass, totalCapacity, totalEnrollment, classes.length]
-  );
-  const factor = selectedClass
-    ? totalEnrollment > 0
-      ? selectedClass.enrolled / totalEnrollment
-      : totalCapacity > 0
-        ? selectedClass.capacity / totalCapacity
-        : 1 / Math.max(classes.length, 1)
-    : 1;
-  const monthIndex = MONTHS.indexOf(month);
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setIsLoadingHistory(true);
+      getReportHistory({
+        page: historyPage,
+        pageSize: REPORT_HISTORY_PAGE_SIZE,
+        search: historySearch,
+      })
+        .then((result) => {
+          if (!active) return;
+          if (result.success) {
+            setReportHistory(result.data.items);
+            setHistoryTotal(result.data.total);
+            setHistoryTotalPages(result.data.totalPages);
+            setHistoryError(null);
+          } else {
+            setReportHistory([]);
+            setHistoryTotal(0);
+            setHistoryTotalPages(0);
+            setHistoryError(result.error.message);
+          }
+        })
+        .catch((error) => {
+          console.error('Failed to load report history:', error);
+          if (!active) return;
+          setReportHistory([]);
+          setHistoryTotal(0);
+          setHistoryTotalPages(0);
+          setHistoryError('Unable to load recent reports.');
+        })
+        .finally(() => {
+          if (active) setIsLoadingHistory(false);
+        });
+    }, historySearch ? 300 : 0);
 
-  const trend = useMemo(
-    () => getTrend(reportType, factor, classes, classValue),
-    [reportType, factor, classes, classValue]
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [historyPage, historySearch]);
+
+  const usesMonthlyData = usesDateRange(reportType);
+  const reportSupportsClass = supportsClassFilter(reportType);
+  const trend = reportData?.trend ?? [];
+  const peakValue = Math.max(...trend.map((point) => point.value), 0);
+  const rawAxisStep = peakValue / 4;
+  const axisMagnitude = rawAxisStep > 0 ? 10 ** Math.floor(Math.log10(rawAxisStep)) : 1;
+  const normalizedAxisStep = rawAxisStep / axisMagnitude;
+  const niceAxisStep =
+    peakValue === 0
+      ? 1
+      : ([1, 2, 2.5, 5, 10].find((step) => normalizedAxisStep <= step) ?? 10) *
+        axisMagnitude;
+  const axisMax =
+    peakValue === 0 ? 1 : Math.ceil(peakValue / niceAxisStep) * niceAxisStep;
+  const axisTicks = Array.from(
+    { length: Math.round(axisMax / niceAxisStep) + 1 },
+    (_, index) => index * niceAxisStep
   );
-  const summary = useMemo(
-    () => getSummary(reportType, monthIndex, factor, classStats),
-    [reportType, monthIndex, factor, classStats]
-  );
-  const max = Math.max(...trend.map((t) => t.value), 1);
   const meta = TREND_META[reportType];
-  const usesMonthlyData = reportType !== 'enrollment' && reportType !== 'capacity';
+  const exportUsesDateRange = usesDateRange(exportType);
+  const exportUsesClass = supportsClassFilter(exportType);
 
-  const handleExport = () => window.print(); // TODO: server-generated PDF
+  const buildFilters = (type: ReportType, selectedClass: string) => {
+    const classFilter =
+      supportsClassFilter(type) && selectedClass !== 'all'
+        ? { classId: Number(selectedClass) }
+        : {};
+    return usesDateRange(type)
+      ? { ...classFilter, fromDate, toDate }
+      : classFilter;
+  };
 
-  const handleExportSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const refreshHistory = async () => {
+    setIsLoadingHistory(true);
+    try {
+      const result = await getReportHistory({
+        page: historyPage,
+        pageSize: REPORT_HISTORY_PAGE_SIZE,
+        search: historySearch,
+      });
+      if (result.success) {
+        setReportHistory(result.data.items);
+        setHistoryTotal(result.data.total);
+        setHistoryTotalPages(result.data.totalPages);
+        setHistoryError(null);
+      } else {
+        setReportHistory([]);
+        setHistoryTotal(0);
+        setHistoryTotalPages(0);
+        setHistoryError(result.error.message);
+      }
+    } catch (error) {
+      console.error('Failed to refresh report history:', error);
+      setReportHistory([]);
+      setHistoryTotal(0);
+      setHistoryTotalPages(0);
+      setHistoryError('Unable to load recent reports.');
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  };
+
+  const handleRunReport = async () => {
+    setIsLoadingReport(true);
+    setReportError(null);
+    try {
+      const result = await getReportData({
+        reportType,
+        filters: buildFilters(reportType, classValue),
+      });
+      if (result.success) {
+        setReportData(result.data);
+      } else {
+        setReportData(null);
+        setReportError(result.error.message);
+      }
+    } catch (error) {
+      console.error('Failed to load report data:', error);
+      setReportData(null);
+      setReportError('Unable to generate this report. Please try again.');
+    } finally {
+      setIsLoadingReport(false);
+    }
+  };
+
+  const handleExportSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setIsExportDialogOpen(false);
-    handleExport();
+    setExportError(null);
+
+    const filters = buildFilters(exportType, exportClassValue);
+
+    setIsExporting(true);
+    try {
+      if (exportFormat === 'pdf') {
+        const result = await generateReportPdf({ reportType: exportType, filters });
+        if (!result.success) {
+          setExportError(result.error.message);
+          return;
+        }
+
+        const binary = atob(result.contentBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setIsExportDialogOpen(false);
+        void refreshHistory();
+        return;
+      }
+
+      const result = await generateReportCsv({ reportType: exportType, filters });
+      if (!result.success) {
+        setExportError(result.error.message);
+        return;
+      }
+
+      const blob = new Blob([result.content], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = result.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setIsExportDialogOpen(false);
+      void refreshHistory();
+    } catch (error) {
+      console.error('Failed to generate report CSV:', error);
+      setExportError('Unable to generate the report. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -293,48 +398,118 @@ export default function ReportsPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Reports</h1>
         <p className="mt-0.5 text-xs text-slate-500">
-          Generate enrollment, admission, fee collection, outstanding, attendance and class capacity reports.
+          View fee, admission, enrollment and capacity reports. Attendance reports are unavailable until attendance tracking is added.
         </p>
       </div>
 
       {/* Filters */}
       <div className="rounded-3xl border border-slate-100 bg-white p-4 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] sm:p-5">
-        <div
-          className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
-            usesMonthlyData
-              ? 'lg:grid-cols-[1.2fr_1fr_1fr_auto]'
-              : 'lg:grid-cols-[1.2fr_1fr_auto]'
-          }`}
-        >
-          <Select
-            label="Report type"
-            value={reportType}
-            onChange={(v) => setReportType(v as ReportType)}
-            options={REPORT_TYPES}
-          />
-          {usesMonthlyData && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label htmlFor="report-type" className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Report type
+            </label>
             <Select
-              label="Month"
-              value={month}
-              onChange={setMonth}
-              options={MONTHS.map((m) => ({ value: m, label: m }))}
+              id="report-type"
+              label="Report type"
+              value={reportType}
+              onChange={(v) => {
+                setReportType(v as ReportType);
+                setReportData(null);
+                setReportError(null);
+              }}
+              options={REPORT_TYPES}
             />
+          </div>
+          {usesMonthlyData && (
+            <>
+              <div>
+                <label htmlFor="report-from" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  From
+                </label>
+                <input
+                  id="report-from"
+                  type="date"
+                  max={toDate || todayDate()}
+                  value={fromDate}
+                  onChange={(event) => {
+                    setFromDate(event.target.value);
+                    setReportData(null);
+                    setReportError(null);
+                  }}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                />
+              </div>
+              <div>
+                <label htmlFor="report-to" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  To
+                </label>
+                <input
+                  id="report-to"
+                  type="date"
+                  min={fromDate || undefined}
+                  max={todayDate()}
+                  value={toDate}
+                  onChange={(event) => {
+                    setToDate(event.target.value);
+                    setReportData(null);
+                    setReportError(null);
+                  }}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                />
+              </div>
+            </>
           )}
-          <Select
-            label="Class"
-            value={classValue}
-            onChange={setClassValue}
-            options={[
-              { value: 'all', label: 'All classes' },
-              ...classes.map((c) => ({ value: String(c.id), label: c.name })),
-            ]}
-          />
+          {reportSupportsClass && (
+            <div>
+              <label htmlFor="report-class" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Class
+              </label>
+              <Select
+                id="report-class"
+                label="Class"
+                value={classValue}
+                onChange={(value) => {
+                  setClassValue(value);
+                  setReportData(null);
+                  setReportError(null);
+                }}
+                options={[
+                  { value: 'all', label: 'All classes' },
+                  ...classes.map((c) => ({ value: String(c.id), label: c.name })),
+                ]}
+              />
+            </div>
+          )}
+        </div>
+        {classError && (
+          <p role="alert" className="mt-3 text-xs text-red-700">{classError}</p>
+        )}
+        {usesMonthlyData && fromDate && toDate && fromDate > toDate && (
+          <p role="alert" className="mt-3 text-xs text-red-700">
+            The start date must be on or before the end date.
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button
             type="button"
-            onClick={() => setIsExportDialogOpen(true)}
-            className="h-11 rounded-xl bg-[#0C4A35] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#072B20] focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+            onClick={() => {
+              setExportType(reportType);
+              setExportClassValue(classValue);
+              setExportError(null);
+              setIsExportDialogOpen(true);
+            }}
+            className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
           >
-            Generate report
+            Export report
+          </button>
+          <button
+            type="button"
+            onClick={handleRunReport}
+            disabled={isLoadingReport || (usesMonthlyData && (!fromDate || !toDate || fromDate > toDate))}
+            className="h-11 rounded-xl bg-[#0C4A35] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#072B20] focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 disabled:cursor-wait disabled:opacity-60"
+          >
+            {isLoadingReport ? 'Loading report…' : 'Generate report'}
           </button>
         </div>
       </div>
@@ -345,62 +520,149 @@ export default function ReportsPage() {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{meta.eyebrow}</p>
           <h2 className="mt-0.5 text-base font-bold text-slate-900">{meta.title}</h2>
 
-          <div className="mt-6 flex h-[250px] items-end">
-            {trend.map((p, index) => (
-              <div key={`${p.label}-${index}`} className="flex h-full flex-1 items-end justify-center">
+          {reportError && (
+            <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              {reportError}
+            </p>
+          )}
+
+          {isLoadingReport ? (
+            <div className="mt-6 flex h-[250px] items-center justify-center text-sm text-slate-400">
+              Loading report data…
+            </div>
+          ) : !reportData ? (
+            <div className="mt-6 flex h-[250px] items-center justify-center text-center text-sm text-slate-400">
+              Choose report filters and generate a report to see results.
+            </div>
+          ) : trend.length === 0 ? (
+            <div className="mt-6 flex h-[250px] items-center justify-center text-center text-sm text-slate-400">
+              No trend data found for these filters.
+            </div>
+          ) : (
+            <>
+              <div className="mt-6 grid grid-cols-[72px_minmax(0,1fr)] gap-x-2">
+                <div className="relative h-[250px]" aria-hidden="true">
+                  {axisTicks.map((tick) => (
+                    <span
+                      key={tick}
+                      className="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-[10px] leading-none text-slate-400"
+                      style={{ bottom: `${(tick / axisMax) * 100}%` }}
+                    >
+                      {formatAxisValue(reportType, tick)}
+                    </span>
+                  ))}
+                </div>
                 <div
-                  title={formatValue(reportType, p.value)}
-                  className="w-11 rounded-t-md bg-[#0C4A35] transition-[height] duration-500"
-                  style={{ height: `${(p.value / max) * 89}%` }}
-                />
+                  aria-label={`${meta.title}. Vertical scale from ${formatAxisValue(
+                    reportType,
+                    0
+                  )} to ${formatAxisValue(reportType, axisMax)}.`}
+                  className="relative h-[250px]"
+                  role="img"
+                >
+                  {axisTicks.map((tick) => (
+                    <div
+                      key={tick}
+                      className="absolute inset-x-0 border-t border-dashed border-slate-200"
+                      style={{ top: `${100 - (tick / axisMax) * 100}%` }}
+                    />
+                  ))}
+                  <div className="absolute inset-0 z-10 flex items-end">
+                    {trend.map((point, index) => (
+                      <div
+                        key={`${point.label}-${index}`}
+                        className="flex h-full flex-1 items-end justify-center"
+                        title={`${point.label}: ${formatTrendValue(reportType, point.value)}`}
+                      >
+                        <div
+                          className="w-11 rounded-t-md bg-[#0C4A35] transition-[height] duration-500"
+                          style={{ height: `${(point.value / axisMax) * 100}%` }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div aria-hidden="true" />
+                <div className="mt-3 flex">
+                  {trend.map((point, index) => (
+                    <span
+                      key={`${point.label}-${index}`}
+                      title={point.label}
+                      className="min-w-0 flex-1 truncate px-1 text-center text-xs font-medium text-slate-400"
+                    >
+                      {point.label}
+                    </span>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
-          <div className="mt-3 flex">
-            {trend.map((p, index) => (
-              <span
-                key={`${p.label}-${index}`}
-                title={p.label}
-                className="min-w-0 flex-1 truncate px-1 text-center text-xs font-medium text-slate-400"
-              >
-                {p.label}
-              </span>
-            ))}
-          </div>
+            </>
+          )}
         </section>
 
         <aside className="rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] sm:p-6">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Report summary</p>
           <h2 className="mt-0.5 text-base font-bold text-slate-900">
-            {usesMonthlyData ? month : 'Current snapshot'}
+            {reportData &&
+            reportData.reportType !== 'enrollment' &&
+            reportData.reportType !== 'capacity'
+              ? `${reportData.filters.fromDate} – ${reportData.filters.toDate}`
+              : 'Current snapshot'}
           </h2>
 
-          <dl className="mt-4 border-t border-slate-100">
-            {summary.map((row, i) => (
-              <div
-                key={row.label}
-                className={`flex h-[59px] items-center justify-between ${
-                  i < summary.length - 1 ? 'border-b border-slate-100' : ''
-                }`}
-              >
-                <dt className="text-xs text-slate-500">{row.label}</dt>
-                <dd className="text-xs font-bold text-slate-900">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
+          {reportData ? (
+            <dl className="mt-4 border-t border-slate-100">
+              {reportData.summary.map((metric, index) => (
+                <div
+                  key={metric.key}
+                  className={`flex min-h-[59px] items-center justify-between gap-3 ${
+                    index < reportData.summary.length - 1 ? 'border-b border-slate-100' : ''
+                  }`}
+                >
+                  <dt className="text-xs text-slate-500">{metric.label}</dt>
+                  <dd className="text-right text-xs font-bold text-slate-900">{formatMetric(metric)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-400">
+              Summary metrics will appear here.
+            </p>
+          )}
         </aside>
       </div>
 
-      {/* Sample report history */}
+      {/* Saved report history */}
       <section className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)]">
         <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             <h2 className="text-base font-bold text-slate-900">Recent reports</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Previously generated reports</p>
+            <p className="mt-0.5 text-xs text-slate-500">Latest saved report exports</p>
           </div>
-          <span className="w-fit rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
-            Sample data
-          </span>
+          <button
+            type="button"
+            onClick={() => void refreshHistory()}
+            disabled={isLoadingHistory}
+            className="w-fit rounded-xl border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {isLoadingHistory ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+
+        <div className="border-b border-slate-100 p-4 sm:px-6">
+          <label htmlFor="report-history-search" className="sr-only">
+            Search report history
+          </label>
+          <input
+            id="report-history-search"
+            type="search"
+            value={historySearch}
+            onChange={(event) => {
+              setHistorySearch(event.target.value);
+              setHistoryPage(1);
+            }}
+            placeholder="Search reports by name, file, or format..."
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 sm:max-w-sm"
+          />
         </div>
 
         <div className="overflow-x-auto">
@@ -408,22 +670,97 @@ export default function ReportsPage() {
             <thead>
               <tr className="bg-slate-50/40 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 <th className="px-5 py-3 sm:px-6">Report</th>
+                <th className="px-5 py-3">Format</th>
                 <th className="px-5 py-3">Period</th>
                 <th className="px-5 py-3">Class</th>
                 <th className="px-5 py-3 sm:px-6">Generated</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {SAMPLE_RECENT_REPORTS.map((report) => (
-                <tr key={report.name} className="transition hover:bg-slate-50/70">
-                  <td className="px-5 py-4 font-semibold text-slate-800 sm:px-6">{report.name}</td>
-                  <td className="px-5 py-4 text-slate-600">{report.period}</td>
-                  <td className="px-5 py-4 text-slate-600">{report.className}</td>
-                  <td className="px-5 py-4 text-slate-500 sm:px-6">{report.generated}</td>
+              {isLoadingHistory ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                    Loading recent reports…
+                  </td>
                 </tr>
-              ))}
+              ) : historyError ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-red-600">
+                    {historyError}
+                  </td>
+                </tr>
+              ) : reportHistory.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                    {historySearch
+                      ? 'No reports match your search.'
+                      : 'No reports have been exported yet.'}
+                  </td>
+                </tr>
+              ) : (
+                reportHistory.map((report) => {
+                  const reportLabel =
+                    REPORT_TYPES.find((option) => option.value === report.report_type)?.label ??
+                    report.report_type;
+                  const classLabel =
+                    report.class_id === null
+                      ? 'All classes'
+                      : classes.find((classroom) => classroom.id === report.class_id)?.name ??
+                        'Class no longer available';
+
+                  return (
+                    <tr key={report.id} className="transition hover:bg-slate-50/70">
+                      <td className="px-5 py-4 font-semibold text-slate-800 sm:px-6">
+                        <div>{highlightHistoryMatch(reportLabel, historySearch)}</div>
+                        <div className="mt-1 break-all text-[10px] font-normal text-slate-400">
+                          {highlightHistoryMatch(report.file_name, historySearch)}
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 uppercase text-slate-600">
+                        {highlightHistoryMatch(report.export_format, historySearch)}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {highlightHistoryMatch(formatPeriod(report), historySearch)}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">{classLabel}</td>
+                      <td className="px-5 py-4 text-slate-500 sm:px-6">
+                        {new Date(report.generated_at).toLocaleString('en-GB')}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-xs text-slate-500">
+            Showing {historyTotal === 0 ? 0 : (historyPage - 1) * REPORT_HISTORY_PAGE_SIZE + 1}
+            {'–'}
+            {Math.min(historyPage * REPORT_HISTORY_PAGE_SIZE, historyTotal)} of {historyTotal} reports
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="mr-2 text-xs text-slate-500">
+              Page {historyTotalPages === 0 ? 0 : historyPage} of {historyTotalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setHistoryPage((page) => Math.max(page - 1, 1))}
+              disabled={isLoadingHistory || historyPage <= 1}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryPage((page) => Math.min(page + 1, historyTotalPages))}
+              disabled={isLoadingHistory || historyPage >= historyTotalPages}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
         </div>
       </section>
 
@@ -431,7 +768,7 @@ export default function ReportsPage() {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 print:hidden"
           onKeyDown={(event) => {
-            if (event.key === 'Escape') setIsExportDialogOpen(false);
+            if (event.key === 'Escape' && !isExporting) setIsExportDialogOpen(false);
           }}
         >
           <section
@@ -441,10 +778,10 @@ export default function ReportsPage() {
             className="w-full max-w-xl rounded-3xl bg-white p-5 shadow-xl sm:p-7"
           >
             <h2 id="export-dialog-title" className="text-xl font-bold text-slate-900">
-              Export PDF
+              Export report
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Complete the details below to continue.
+              Choose the report filters and download format.
             </p>
 
             <form className="mt-6 space-y-4" onSubmit={handleExportSubmit}>
@@ -456,41 +793,70 @@ export default function ReportsPage() {
                   label="Report type"
                   id="export-type"
                   value={exportType}
-                  onChange={(value) => setExportType(value as ReportType)}
+                  onChange={(value) => {
+                    setExportType(value as ReportType);
+                    setExportError(null);
+                  }}
                   options={REPORT_TYPES}
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {exportUsesDateRange && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-from">
+                      From
+                    </label>
+                    <input
+                      id="export-from"
+                      type="date"
+                      required
+                      max={toDate || undefined}
+                      value={fromDate}
+                      onChange={(event) => {
+                        setFromDate(event.target.value);
+                        setReportData(null);
+                      }}
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-to">
+                      To
+                    </label>
+                    <input
+                      id="export-to"
+                      type="date"
+                      required
+                      min={fromDate || undefined}
+                      value={toDate}
+                      onChange={(event) => {
+                        setToDate(event.target.value);
+                        setReportData(null);
+                      }}
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {exportUsesClass && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-from">
-                    From
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-class">
+                    Class
                   </label>
-                  <input
-                    id="export-from"
-                    type="date"
-                    required
-                    max={toDate || undefined}
-                    value={fromDate}
-                    onChange={(event) => setFromDate(event.target.value)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                  <Select
+                    label="Class"
+                    id="export-class"
+                    value={exportClassValue}
+                    onChange={setExportClassValue}
+                    options={[
+                      { value: 'all', label: 'All classes' },
+                      ...classes.map((c) => ({ value: String(c.id), label: c.name })),
+                    ]}
                   />
                 </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-to">
-                    To
-                  </label>
-                  <input
-                    id="export-to"
-                    type="date"
-                    required
-                    min={fromDate || undefined}
-                    value={toDate}
-                    onChange={(event) => setToDate(event.target.value)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
-                  />
-                </div>
-              </div>
+              )}
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-format">
@@ -500,24 +866,37 @@ export default function ReportsPage() {
                   label="Format"
                   id="export-format"
                   value={exportFormat}
-                  onChange={setExportFormat}
+                  onChange={(value) => {
+                    setExportFormat(value);
+                    setExportError(null);
+                  }}
                   options={EXPORT_FORMATS}
                 />
               </div>
 
+              {exportError && (
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  {exportError}
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsExportDialogOpen(false)}
+                  onClick={() => {
+                    if (!isExporting) setIsExportDialogOpen(false);
+                  }}
+                  disabled={isExporting}
                   className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#0C4A35] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#072B20]"
+                  disabled={isExporting}
+                  className="rounded-xl bg-[#0C4A35] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#072B20] disabled:cursor-wait disabled:opacity-60"
                 >
-                  Generate
+                  {isExporting ? 'Generating…' : 'Generate'}
                 </button>
               </div>
             </form>
