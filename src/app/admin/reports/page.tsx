@@ -133,7 +133,8 @@ function Select({
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+        className="h-11 w-full cursor-pointer appearance-none rounded-[12px] border border-[#B8D3C8] bg-white pl-3.5 pr-9 text-[14px] font-semibold text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
+        className="h-11 w-full cursor-pointer appearance-none rounded-[12px] border border-[#B8D3C8] bg-white pl-3.5 pr-9 text-[14px] font-semibold text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -142,7 +143,8 @@ function Select({
         ))}
       </select>
       <svg
-        className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
         viewBox="0 0 20 20"
         fill="none"
         stroke="currentColor"
@@ -393,7 +395,8 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10 text-slate-900">
+    <div className="space-y-6 pb-10 font-sans text-[#374151]">
+    <div className="space-y-6 pb-10 font-sans text-[#374151]">
       {/* Header */}
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Reports</h1>
@@ -515,10 +518,10 @@ export default function ReportsPage() {
       </div>
 
       {/* Chart + summary */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] sm:p-6">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{meta.eyebrow}</p>
-          <h2 className="mt-0.5 text-base font-bold text-slate-900">{meta.title}</h2>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className="rounded-[16px] border border-[#D8E4DF] bg-white p-5">
+          <p className="text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">{meta.eyebrow}</p>
+          <h2 className="mt-0.5 text-[16px] font-semibold text-[#111827]">{meta.title}</h2>
 
           {reportError && (
             <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
@@ -673,7 +676,8 @@ export default function ReportsPage() {
                 <th className="px-5 py-3">Format</th>
                 <th className="px-5 py-3">Period</th>
                 <th className="px-5 py-3">Class</th>
-                <th className="px-5 py-3 sm:px-6">Generated</th>
+                <th className="px-5 py-3">Generated</th>
+                <th className="px-5 py-3">Generated</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -766,7 +770,8 @@ export default function ReportsPage() {
 
       {isExportDialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 print:hidden"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#082F27]/60 backdrop-blur-sm p-4 print:hidden"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#082F27]/60 backdrop-blur-sm p-4 print:hidden"
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !isExporting) setIsExportDialogOpen(false);
           }}
@@ -775,7 +780,8 @@ export default function ReportsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="export-dialog-title"
-            className="w-full max-w-xl rounded-3xl bg-white p-5 shadow-xl sm:p-7"
+            className="w-full max-w-xl rounded-[16px] border border-[#D8E4DF] bg-white p-5 shadow-xl sm:p-7"
+            className="w-full max-w-xl rounded-[16px] border border-[#D8E4DF] bg-white p-5 shadow-xl sm:p-7"
           >
             <h2 id="export-dialog-title" className="text-xl font-bold text-slate-900">
               Export report
@@ -786,7 +792,8 @@ export default function ReportsPage() {
 
             <form className="mt-6 space-y-4" onSubmit={handleExportSubmit}>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-type">
+                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-type">
+                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-type">
                   Report type
                 </label>
                 <Select
@@ -859,7 +866,8 @@ export default function ReportsPage() {
               )}
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="export-format">
+                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-format">
+                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-format">
                   Format
                 </label>
                 <Select

@@ -118,16 +118,16 @@ export default function AdminStaffPage() {
   };
 
   return (
-    <div className="space-y-6 text-slate-900">
+    <div className="space-y-6 font-sans text-[#374151]">
       {/* Header Greeting & Context */}
       <div>
-        <p className="text-[11px] font-semibold tracking-wider uppercase text-slate-400">
+        <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">
           ADMINISTRATOR CONSOLE
         </p>
-        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight mt-0.5">
+        <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight mt-1">
           Good morning, Nadeesha
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-[14px] text-[#6B7280] mt-1">
           Here&apos;s what is happening across Handahamy today.
         </p>
       </div>
@@ -135,10 +135,10 @@ export default function AdminStaffPage() {
       {/* Page Title & Add Staff Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-semibold text-[#111827] tracking-tight">
             Staff
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-[14px] text-[#6B7280] mt-0.5">
             Manage staff profiles, roles, class assignments and schedules.
           </p>
         </div>
@@ -146,7 +146,7 @@ export default function AdminStaffPage() {
         <button
           type="button"
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0C4A35] hover:bg-[#072B20] text-white text-xs font-semibold shadow-sm transition"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
         >
           Add staff member
           <ArrowRight className="w-4 h-4" />
@@ -154,40 +154,40 @@ export default function AdminStaffPage() {
       </div>
 
       {/* Main Staff Data Table Card */}
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] overflow-hidden">
+      <div className="bg-white rounded-[16px] border border-[#D8E4DF] overflow-hidden">
         {/* Search & Filters Bar */}
-        <div className="p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-3">
+        <div className="p-5 flex flex-col sm:flex-row items-center gap-4">
           <div className="relative flex-1 w-full">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search staff..."
-              className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl border border-slate-200/90 bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+              className="w-full pl-11 pr-4 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-[#F5F8F7] text-[#374151] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="relative">
               <select
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
-                className="appearance-none pl-3.5 pr-8 py-2.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20"
+                className="appearance-none pl-4 pr-9 py-2.5 text-[14px] font-semibold rounded-[12px] border border-[#B8D3C8] bg-white text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
               >
                 <option value="All">All statuses</option>
                 <option value="Active">Active</option>
                 <option value="On leave">On leave</option>
                 <option value="Inactive">Inactive</option>
               </select>
-              <ChevronDown className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] pointer-events-none" />
             </div>
 
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] transition-colors"
             >
-              <Filter className="w-3.5 h-3.5 text-slate-500" />
+              <Filter className="w-4 h-4 text-[#082F27]" />
               Filters
             </button>
           </div>
@@ -197,7 +197,7 @@ export default function AdminStaffPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-t border-b border-slate-100 text-[10px] font-semibold text-slate-400 uppercase tracking-wider bg-slate-50/40">
+              <tr className="border-t border-b border-[#E5E7EB] text-[12px] font-medium text-[#6B7280] uppercase tracking-wider bg-[#F5F8F7]/60">
                 <th className="py-3 px-5">STAFF ID</th>
                 <th className="py-3 px-5">STAFF MEMBER</th>
                 <th className="py-3 px-5">ROLE</th>
@@ -207,39 +207,39 @@ export default function AdminStaffPage() {
                 <th className="py-3 px-5 text-right">ACTIONS</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
+            <tbody className="divide-y divide-[#E5E7EB] text-[14px]">
               {filteredStaff.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={7} className="py-10 text-center text-[#6B7280]">
                     No staff members currently found. Click &quot;Add staff member&quot; to register a new record.
                   </td>
                 </tr>
               ) : (
                 filteredStaff.map((member) => (
-                  <tr key={member.id} className="hover:bg-slate-50/70 transition">
-                    <td className="py-4 px-5 text-slate-500 font-medium text-[11px]">
+                  <tr key={member.id} className="hover:bg-[#F5F8F7]/70 transition-colors">
+                    <td className="py-4 px-5 text-[#6B7280] font-medium text-[12px]">
                       {member.id}
                     </td>
-                    <td className="py-4 px-5 font-bold text-slate-900">
+                    <td className="py-4 px-5 font-semibold text-[#111827]">
                       {member.name}
                     </td>
-                    <td className="py-4 px-5 text-slate-600">
+                    <td className="py-4 px-5 text-[#374151]">
                       {member.role}
                     </td>
-                    <td className="py-4 px-5 text-slate-600">
+                    <td className="py-4 px-5 text-[#374151]">
                       {member.assignedClass}
                     </td>
-                    <td className="py-4 px-5 text-slate-600 font-medium">
+                    <td className="py-4 px-5 text-[#374151] font-medium">
                       {member.contact}
                     </td>
                     <td className="py-4 px-5">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[12px] font-medium ${
                           member.status === 'Active'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : member.status === 'On leave'
-                            ? 'bg-amber-50 text-amber-700 border border-amber-200/80'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                            : 'bg-slate-100 text-[#6B7280]'
                         }`}
                       >
                         {member.status}
@@ -248,10 +248,10 @@ export default function AdminStaffPage() {
                     <td className="py-4 px-5 text-right">
                       <Link
                         href={`/admin/staff/${member.id}`}
-                        className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#0C4A35] hover:opacity-80 transition"
+                        className="inline-flex items-center gap-1 text-[14px] font-semibold text-[#187055] hover:text-[#145C46] transition-colors"
                       >
                         View
-                        <span className="text-[10px]">&gt;</span>
+                        <span className="text-[12px]">&gt;</span>
                       </Link>
                     </td>
                   </tr>
@@ -262,31 +262,31 @@ export default function AdminStaffPage() {
         </div>
 
         {/* Pagination Footer */}
-        <div className="py-3.5 px-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+        <div className="py-3.5 px-5 border-t border-[#E5E7EB] flex items-center justify-between text-[12px] font-medium text-[#6B7280]">
           <span>Showing {filteredStaff.length} records</span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50 text-[11px]"
+              className="px-3 py-1.5 rounded-[12px] bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7] disabled:opacity-50 text-[12px] font-semibold transition-colors"
               disabled
             >
               Previous
             </button>
             <button
               type="button"
-              className="w-6 h-6 rounded-lg bg-[#0C4A35] text-white font-semibold text-[11px] flex items-center justify-center"
+              className="w-7 h-7 rounded-[12px] bg-[#187055] text-white font-semibold text-[12px] flex items-center justify-center"
             >
               1
             </button>
             <button
               type="button"
-              className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-600 text-[11px] flex items-center justify-center"
+              className="w-7 h-7 rounded-[12px] hover:bg-[#F5F8F7] text-[#374151] text-[12px] font-medium flex items-center justify-center"
             >
               2
             </button>
             <button
               type="button"
-              className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-[11px]"
+              className="px-3 py-1.5 rounded-[12px] bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7] text-[12px] font-semibold transition-colors"
             >
               Next
             </button>
@@ -295,15 +295,15 @@ export default function AdminStaffPage() {
       </div>
 
       {/* Audit Alert */}
-      <div className="flex items-center gap-3 p-4 rounded-2xl bg-[#EBF3F5]/80 border border-slate-200/60">
-        <div className="text-[#0C4A35] shrink-0">
-          <ShieldCheck className="w-5 h-5 text-sky-800" />
+      <div className="flex items-center gap-4 p-5 rounded-[16px] bg-white border border-[#D8E4DF]">
+        <div className="text-[#187055] shrink-0">
+          <ShieldCheck className="w-5 h-5" />
         </div>
         <div>
-          <h4 className="text-xs font-bold text-slate-900 leading-tight">
+          <h4 className="text-[16px] font-semibold text-[#111827] leading-tight">
             Administrative access active
           </h4>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-[12px] sm:text-[14px] font-normal text-[#6B7280] mt-0.5">
             Changes to staff are recorded in the system audit log.
           </p>
         </div>
@@ -313,46 +313,46 @@ export default function AdminStaffPage() {
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
           <div 
-            className="absolute inset-0 bg-[#072B20]/40 backdrop-blur-sm transition-opacity" 
+            className="absolute inset-0 bg-[#082F27]/60 backdrop-blur-sm transition-opacity" 
             onClick={() => setIsModalOpen(false)}
           />
-          <div className="relative bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="relative bg-white rounded-[16px] border border-[#D8E4DF] w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             
-            <div className="px-6 pt-6 pb-4 border-b border-slate-100">
+            <div className="px-6 pt-6 pb-4 border-b border-[#E5E7EB]">
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="absolute top-6 right-6 p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-500 rounded-lg transition-colors"
+                className="absolute top-6 right-6 p-1.5 bg-[#F5F8F7] hover:bg-[#E8F0EC] text-[#082F27] rounded-[12px] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
               
-              <p className="text-[10px] font-bold tracking-wider uppercase text-[#0C4A35] mb-1">
+              <p className="text-[12px] font-medium tracking-widest uppercase text-[#187055] mb-1">
                 ADMIN PORTAL
               </p>
-              <h3 className="text-2xl font-bold text-slate-900">Add Staff Member</h3>
-              <p className="text-xs text-slate-500 mt-1">Complete the details below to continue.</p>
+              <h3 className="text-2xl font-semibold text-[#111827]">Add Staff Member</h3>
+              <p className="text-[14px] text-[#6B7280] mt-1">Complete the details below to continue.</p>
             </div>
 
             <form onSubmit={handleAddStaff} className="px-6 py-5 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1.5">Full Name</label>
+                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Full Name</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Dilani Fernando"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35] text-slate-800 placeholder-slate-400 transition-all"
+                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF] transition-all"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 mb-1.5">Role</label>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Role</label>
                   <select
                     value={formData.role}
                     onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35] text-slate-800 transition-all"
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] transition-all"
                   >
                     <option value="Class Teacher">Class Teacher</option>
                     <option value="Teaching Assistant">Teaching Assistant</option>
@@ -361,35 +361,35 @@ export default function AdminStaffPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 mb-1.5">Assigned Class</label>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Assigned Class</label>
                   <input
                     type="text"
                     placeholder="e.g. Bright Beginners"
                     value={formData.assignedClass}
                     onChange={(e) => setFormData({ ...formData, assignedClass: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35] text-slate-800 placeholder-slate-400 transition-all"
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF] transition-all"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1.5">Contact Number</label>
+                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Contact Number</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. 077 234 5678"
                   value={formData.contact}
                   onChange={(e) => setFormData({ ...formData, contact: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35] text-slate-800 placeholder-slate-400 transition-all"
+                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF] transition-all"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1.5">Status</label>
+                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Status</label>
                 <select
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value as StaffStatus })}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35] text-slate-800 transition-all"
+                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] transition-all"
                 >
                   <option value="Active">Active</option>
                   <option value="On leave">On leave</option>
@@ -397,17 +397,17 @@ export default function AdminStaffPage() {
                 </select>
               </div>
 
-              <div className="pt-4 mt-2 border-t border-slate-100 flex items-center justify-end gap-3">
+              <div className="pt-4 mt-2 border-t border-[#E5E7EB] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-5 py-2.5 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                  className="px-5 py-2.5 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0C4A35] rounded-xl hover:bg-[#072B20] shadow-sm transition-colors"
+                  className="px-5 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
                 >
                   Save changes
                 </button>
