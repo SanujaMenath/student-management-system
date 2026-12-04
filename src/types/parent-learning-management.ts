@@ -8,6 +8,16 @@ export interface ParentLearningChild {
   class_name: string | null;
 }
 
+export type ParentLearningChildrenResult =
+  | {
+      success: true;
+      children: ParentLearningChild[];
+    }
+  | {
+      success: false;
+      error: string;
+    };
+
 export interface ParentLearningCourse {
   subject: string;
   materials: LearningMaterialItem[];
