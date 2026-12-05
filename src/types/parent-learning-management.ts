@@ -18,9 +18,33 @@ export type ParentLearningChildrenResult =
       error: string;
     };
 
+export type ParentLearningMaterial = Pick<
+  LearningMaterialItem,
+  | 'id'
+  | 'title'
+  | 'description'
+  | 'subject'
+  | 'class_id'
+  | 'file_name'
+  | 'file_size'
+  | 'file_type'
+  | 'created_at'
+  | 'class_name'
+>;
+
+export type ParentLearningMaterialsResult =
+  | {
+      success: true;
+      materials: ParentLearningMaterial[];
+    }
+  | {
+      success: false;
+      error: string;
+    };
+
 export interface ParentLearningCourse {
   subject: string;
-  materials: LearningMaterialItem[];
+  materials: ParentLearningMaterial[];
 }
 
 export type ParentLearningPageResult =
