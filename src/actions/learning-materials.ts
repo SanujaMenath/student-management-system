@@ -655,6 +655,103 @@ export async function getParentLearningMaterials(
   };
 }
 
+export async function getParentMaterialDownloadUrl(
+  materialId: string
+): Promise<SignedUrlResult> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(materialId)) {
+    return {
+      signedUrl: null,
+      error: 'A valid learning material ID is required.',
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      signedUrl: null,
+      error: 'Authentication required. Please log in to download learning materials.',
+    };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    return {
+      signedUrl: null,
+      error: `Failed to verify parent account: ${profileError.message}`,
+    };
+  }
+
+  if (!profile || profile.role !== 'parent') {
+    return {
+      signedUrl: null,
+      error: 'Access denied. Only parent accounts can download learning materials.',
+    };
+  }
+
+  const { data: material, error: materialError } = await supabase
+    .from('learning_materials')
+    .select('class_id, storage_path')
+    .eq('id', materialId)
+    .maybeSingle();
+
+  if (materialError) {
+    return {
+      signedUrl: null,
+      error: `Failed to retrieve learning material: ${materialError.message}`,
+    };
+  }
+
+  if (!material) {
+    return {
+      signedUrl: null,
+      error: 'Learning material not found or unavailable.',
+    };
+  }
+
+  const { data: enrollment, error: enrollmentError } = await supabase
+    .from('students')
+    .select('id')
+    .eq('parent_id', user.id)
+    .eq('class_id', material.class_id)
+    .limit(1)
+    .maybeSingle();
+
+  if (enrollmentError) {
+    return {
+      signedUrl: null,
+      error: `Failed to verify class access: ${enrollmentError.message}`,
+    };
+  }
+
+  if (!enrollment) {
+    return {
+      signedUrl: null,
+      error: 'Access denied. This material is not available to your children.',
+    };
+  }
+
+  const result = await getLearningMaterialSignedUrl(
+    supabase,
+    material.storage_path,
+    3600
+  );
+
+  return {
+    signedUrl: result.signedUrl,
+    error: result.error || undefined,
+  };
+}
+
 export async function uploadLearningMaterial(
   formData: FormData
 ): Promise<LearningMaterialActionResult> {
