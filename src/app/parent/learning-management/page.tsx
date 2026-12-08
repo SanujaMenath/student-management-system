@@ -15,7 +15,12 @@ const courseColors = [
   'bg-[#7D4E9A]',
 ];
 
-export default async function LearningManagementPage() {
+export default async function LearningManagementPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ child?: string }>;
+}) {
+  const { child: childId } = await searchParams;
   const childrenResult = await getMyChildrenForLearning();
 
   if (!childrenResult.success) {
@@ -27,7 +32,9 @@ export default async function LearningManagementPage() {
     );
   }
 
-  const child = childrenResult.children[0];
+  const child =
+    childrenResult.children.find((item) => item.id === childId) ??
+    childrenResult.children[0];
 
   if (!child) {
     return (
@@ -81,14 +88,49 @@ export default async function LearningManagementPage() {
 
       <section className="space-y-4" aria-label="Learning courses">
         <div className="flex flex-col gap-3 rounded-2xl border border-[#D8E4DF] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-bold text-[#082F27]">
-              {child.first_name} {child.last_name}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {child.class_name ?? 'No class assigned'}
-            </p>
-          </div>
+          {childrenResult.children.length > 1 ? (
+            <form
+              method="get"
+              className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-end"
+            >
+              <div className="min-w-0 flex-1">
+                <label
+                  htmlFor="learning-child"
+                  className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-[#14533E]"
+                >
+                  Viewing learning for
+                </label>
+                <select
+                  id="learning-child"
+                  name="child"
+                  defaultValue={child.id}
+                  className="w-full rounded-xl border border-[#B8D3C8] bg-[#F5F8F7] px-3 py-2.5 text-sm font-semibold text-[#082F27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#187055]"
+                >
+                  {childrenResult.children.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.first_name} {item.last_name}
+                      {item.class_name ? ` - ${item.class_name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#187055] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#145C46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#187055] focus-visible:ring-offset-2"
+              >
+                View child
+              </button>
+            </form>
+          ) : (
+            <div>
+              <p className="text-sm font-bold text-[#082F27]">
+                {child.first_name} {child.last_name}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {child.class_name ?? 'No class assigned'}
+              </p>
+            </div>
+          )}
           <span className="w-fit rounded-full bg-[#E5EEE9] px-3 py-1.5 text-xs font-semibold text-[#14533E]">
             {courses.length} {courses.length === 1 ? 'Course' : 'Courses'}
           </span>
@@ -112,7 +154,7 @@ export default async function LearningManagementPage() {
             {courses.map((course, index) => (
               <Link
                 key={course.subject}
-                href={`/parent/learning-management/${encodeURIComponent(course.subject)}`}
+                href={`/parent/learning-management/${encodeURIComponent(course.subject)}?child=${encodeURIComponent(child.id)}`}
                 className="group flex items-center gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] transition hover:border-[#B7D2C5] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#187055] focus-visible:ring-offset-2"
               >
                 <div
