@@ -1,7 +1,12 @@
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getParentLearningCourseSubject } from '@/lib/parent-learning-slugs';
+import { getMyChildrenForLearning } from '@/actions/children';
+import { getParentLearningMaterials } from '@/actions/learning-materials';
+import {
+  getParentLearningCourseSlug,
+  getParentLearningCourseSubject,
+} from '@/lib/parent-learning-slugs';
 import {
   ArrowLeft,
   ChevronDown,
@@ -10,133 +15,6 @@ import {
   Image as ImageIcon,
   Link as LinkIcon,
 } from 'lucide-react';
-
-const courses = [
-  {
-    id: 'english',
-    courseName: "English",
-    color: 'bg-[#0C4A35]',
-    class: "Bright Beginers",
-    materials: [
-      {
-        id: 1,
-        title: 'Vocabulary and Pronunciation Handout I',
-        description: 'Names of animals and their sounds',
-        type: 'PDF',
-        date: '11 September 2026',
-      },
-      {
-        id: 2,
-        title: 'Vocabulary and Pronunciation Handout II',
-        description: 'Names of fruits and vegetables',
-        type: 'PDF',
-        date: '15 September 2026',
-      },
-      {
-        id: 3,
-        title: 'Home Practice Activities I',
-        description: 'Color the pictures and match them with their names',
-        type: 'PDF',
-        date: '20 September 2026',
-      },
-      {
-        id: 4,
-        title: 'Home Practice Activities II',
-        description: 'Fill in the blanks with the correct words',
-        type: 'Video',
-        date: '25 September 2026',
-      }
-    ],
-  },
-  {
-    id: 'mathematics',
-    courseName: "Mathematics",
-    class: "Bright Beginers",
-    color: 'bg-[#D28A20]',
-    materials: [
-      {
-        id: 1,
-        title: 'Number Recognition',
-        description: 'Introduction to numbers',
-        type: 'PDF',
-        date: '18 September 2026',
-      },
-      {
-        id: 2,
-        title: 'Counting Activities',
-        description: 'Practice counting exercises',
-        type: 'PDF',
-        date: '22 September 2026',
-      },
-    ],
-  },
-  {
-    id: 'environment',
-    courseName: "Environmental Studies",
-    class: "Bright Beginers",
-    color: 'bg-[#4E7D9A]',
-    materials: [
-      {
-        id: 1,
-        title: 'My Environment',
-        description: 'Introduction to the environment',
-        type: 'PDF',
-        date: '25 September 2026',
-      },
-      {
-        id: 2,
-        title: 'Plants and Animals',
-        description: 'Learning about living things',
-        type: 'Video',
-        date: '28 September 2026',
-      },
-    ],
-  },
-  {
-    id: 'general-knowledge',
-    courseName: "General Knowledge",
-    class: "Bright Beginers",
-    color: 'bg-[#A03C3C]',
-    materials: [
-      {
-        id: 1,
-        title: 'World Facts',
-        description: 'Interesting facts about the world',
-        type: 'PDF',
-        date: '30 September 2026',
-      },
-        {
-        id: 2,
-        title: 'Famous Personalities',
-        description: 'Learn about famous people in history',
-        type: 'Video',
-        date: '5 October 2026',
-      },
-    ],
-  },
-    {
-    id: 'art-and-craft',
-    courseName: "Art and Craft",
-    class: "Bright Beginers",
-    color: 'bg-[#7D4E9A]',
-    materials: [
-      {
-        id: 1,
-        title: 'Drawing and Coloring',
-        description: 'Learn basic drawing and coloring techniques',
-        type: 'PDF',
-        date: '10 October 2026',
-      },
-        {
-        id: 2,
-        title: 'Craft Activities',
-        description: 'Fun craft projects for kids',
-        type: 'Video',
-        date: '15 October 2026',
-      },
-    ],
-  }
-];
 
 const materialIcons: Record<string, typeof FileText> = {
   PDF: FileText,
@@ -155,14 +33,46 @@ export default async function CoursePage({
 }) {
   const { courseId } = await params;
   const { child: childId } = await searchParams;
+  const childrenResult = await getMyChildrenForLearning();
 
-  const availableSubjects = courses.map((item) => item.courseName);
+  if (!childrenResult.success) {
+    notFound();
+  }
+
+  const child =
+    childrenResult.children.find((item) => item.id === childId) ??
+    childrenResult.children[0];
+
+  if (!child) {
+    notFound();
+  }
+
+  const materialsResult = await getParentLearningMaterials(child.id);
+
+  if (!materialsResult.success) {
+    notFound();
+  }
+
+  const availableSubjects = Array.from(
+    new Set(
+      materialsResult.materials
+        .map((material) => material.subject.trim())
+        .filter(Boolean)
+    )
+  );
   const subject = getParentLearningCourseSubject(courseId, availableSubjects);
-  const course = subject
-    ? courses.find((item) => item.courseName === subject)
-    : null;
 
-  if (!course) {
+  if (!subject) {
+    notFound();
+  }
+
+  const courseSlug = getParentLearningCourseSlug(subject);
+  const courseMaterials = materialsResult.materials.filter(
+    (material) =>
+      getParentLearningCourseSlug(material.subject) === courseSlug
+  );
+
+  if (courseMaterials.length === 0) {
     notFound();
   }
 
@@ -173,7 +83,7 @@ export default async function CoursePage({
       <Link
         href={
           childId
-            ? `/parent/learning-management?child=${encodeURIComponent(childId)}`
+            ? `/parent/learning-management?child=${encodeURIComponent(child.id)}`
             : '/parent/learning-management'
         }
         className="inline-flex items-center gap-2 text-xs font-semibold text-[#14533E] transition hover:text-[#0e3b2e]"
@@ -187,7 +97,7 @@ export default async function CoursePage({
       <section className="space-y-4">
 
         <div>
-          <h3 className="text-lg font-bold">{course.courseName}</h3>
+          <h1 className="text-lg font-bold">{subject}</h1>
           <p className="mt-1 text-xs text-slate-500">
             Browse the learning resources and activities uploaded for this course.
           </p>
@@ -197,8 +107,13 @@ export default async function CoursePage({
         {/* Learning Materials */}
         <div className="space-y-3">
 
-          {course.materials.map((material) => {
-            const Icon = materialIcons[material.type] || FileText;
+          {courseMaterials.map((material) => {
+            const Icon = materialIcons[material.file_type] || FileText;
+            const addedDate = new Intl.DateTimeFormat('en-GB', {
+              day: '2-digit',
+              month: 'long',
+              year: 'numeric',
+            }).format(new Date(material.created_at));
 
             return (
               <details
@@ -239,9 +154,9 @@ export default async function CoursePage({
                       </p>
 
                       <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                        <span>{material.type}</span>
+                        <span>{material.file_type}</span>
                         <span>•</span>
-                        <span>Added {material.date}</span>
+                        <span>Added {addedDate}</span>
                       </div>
                     </div>
 
