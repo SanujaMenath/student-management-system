@@ -1,16 +1,14 @@
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { getParentLearningCourseSubject } from '@/lib/parent-learning-slugs';
 import {
   ArrowLeft,
-  BookOpen,
   ChevronDown,
   FileText,
   Video,
   Image as ImageIcon,
   Link as LinkIcon,
-  FolderOpen,
-  Download,
 } from 'lucide-react';
 
 const courses = [
@@ -150,12 +148,19 @@ const materialIcons: Record<string, typeof FileText> = {
 
 export default async function CoursePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ courseId: string }>;
+  searchParams: Promise<{ child?: string }>;
 }) {
   const { courseId } = await params;
+  const { child: childId } = await searchParams;
 
-  const course = courses.find((item) => item.id === courseId);
+  const availableSubjects = courses.map((item) => item.courseName);
+  const subject = getParentLearningCourseSubject(courseId, availableSubjects);
+  const course = subject
+    ? courses.find((item) => item.courseName === subject)
+    : null;
 
   if (!course) {
     notFound();
@@ -166,7 +171,11 @@ export default async function CoursePage({
 
       {/* Back Navigation */}
       <Link
-        href="/parent/learning-management"
+        href={
+          childId
+            ? `/parent/learning-management?child=${encodeURIComponent(childId)}`
+            : '/parent/learning-management'
+        }
         className="inline-flex items-center gap-2 text-xs font-semibold text-[#14533E] transition hover:text-[#0e3b2e]"
       >
         <ArrowLeft className="h-4 w-4" />

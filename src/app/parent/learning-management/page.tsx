@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { getMyChildrenForLearning } from '@/actions/children';
 import { getParentLearningMaterials } from '@/actions/learning-materials';
+import { getParentLearningCourseSlug } from '@/lib/parent-learning-slugs';
 import type {
   ParentLearningCourse,
   ParentLearningMaterial,
@@ -154,7 +155,7 @@ export default async function LearningManagementPage({
             {courses.map((course, index) => (
               <Link
                 key={course.subject}
-                href={`/parent/learning-management/${encodeURIComponent(course.subject)}?child=${encodeURIComponent(child.id)}`}
+                href={`/parent/learning-management/${getParentLearningCourseSlug(course.subject)}?child=${encodeURIComponent(child.id)}`}
                 className="group flex items-center gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] transition hover:border-[#B7D2C5] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#187055] focus-visible:ring-offset-2"
               >
                 <div
