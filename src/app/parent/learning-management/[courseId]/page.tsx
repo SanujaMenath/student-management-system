@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   Link as LinkIcon,
 } from 'lucide-react';
+import { ParentMaterialDownload } from './ParentMaterialDownload';
 
 const materialIcons: Record<string, typeof FileText> = {
   PDF: FileText,
@@ -23,6 +24,34 @@ const materialIcons: Record<string, typeof FileText> = {
   Image: ImageIcon,
   Link: LinkIcon,
 };
+
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+
+  const units = ['KB', 'MB', 'GB'];
+  let size = bytes / 1024;
+  let unitIndex = 0;
+
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+
+  const digits = size >= 10 ? 0 : 1;
+  return `${size.toFixed(digits)} ${units[unitIndex]}`;
+}
+
+function formatAddedDate(createdAt: string): string {
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
+}
 
 export default async function CoursePage({
   params,
@@ -109,11 +138,7 @@ export default async function CoursePage({
 
           {courseMaterials.map((material) => {
             const Icon = materialIcons[material.file_type] || FileText;
-            const addedDate = new Intl.DateTimeFormat('en-GB', {
-              day: '2-digit',
-              month: 'long',
-              year: 'numeric',
-            }).format(new Date(material.created_at));
+            const addedDate = formatAddedDate(material.created_at);
 
             return (
               <details
@@ -164,12 +189,20 @@ export default async function CoursePage({
                   </div>
 
                   <p className="mt-3 text-xs leading-relaxed text-slate-500">
-                    {material.description}
+                    {material.description || 'No description provided.'}
                   </p>
 
-                  <p className="mt-3 text-[11px] text-slate-400">
-                    No file attached yet.
-                  </p>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                    <span>File: {material.file_name}</span>
+                    <span>Size: {formatFileSize(material.file_size)}</span>
+                  </div>
+
+                  <div className="mt-4">
+                    <ParentMaterialDownload
+                      materialId={material.id}
+                      fileName={material.file_name}
+                    />
+                  </div>
 
                 </div>
 
