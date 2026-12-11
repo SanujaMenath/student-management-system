@@ -25,6 +25,16 @@ export default async function CoursePage({
     notFound();
   }
 
+  if (childrenResult.children.length === 0) {
+    return (
+      <LearningCourseEmptyState
+        title="No children linked"
+        message="There are no children linked to your parent account yet."
+        backHref="/parent/learning-management"
+      />
+    );
+  }
+
   const child =
     childrenResult.children.find((item) => item.id === childId) ??
     childrenResult.children[0];
@@ -33,10 +43,30 @@ export default async function CoursePage({
     notFound();
   }
 
+  if (child.class_id === null) {
+    return (
+      <LearningCourseEmptyState
+        title="No class assigned"
+        message={`${child.first_name} ${child.last_name} does not have an assigned class yet.`}
+        backHref={`/parent/learning-management?child=${encodeURIComponent(child.id)}`}
+      />
+    );
+  }
+
   const materialsResult = await getParentLearningMaterials(child.id);
 
   if (!materialsResult.success) {
     notFound();
+  }
+
+  if (materialsResult.materials.length === 0) {
+    return (
+      <LearningCourseEmptyState
+        title="No learning materials"
+        message={`No learning materials have been shared with ${child.first_name} ${child.last_name}'s class yet.`}
+        backHref={`/parent/learning-management?child=${encodeURIComponent(child.id)}`}
+      />
+    );
   }
 
   const availableSubjects = Array.from(
@@ -92,6 +122,32 @@ export default async function CoursePage({
 
         <ParentCourseMaterials materials={courseMaterials} />
       </section>
+    </div>
+  );
+}
+
+function LearningCourseEmptyState({
+  title,
+  message,
+  backHref,
+}: {
+  title: string;
+  message: string;
+  backHref: string;
+}) {
+  return (
+    <div className="space-y-5">
+      <Link
+        href={backHref}
+        className="inline-flex items-center gap-2 text-xs font-semibold text-[#14533E] transition hover:text-[#0e3b2e]"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to courses
+      </Link>
+      <div className="rounded-2xl border border-dashed border-[#B8D3C8] bg-white px-6 py-10 text-center">
+        <h1 className="text-lg font-bold text-[#082F27]">{title}</h1>
+        <p className="mx-auto mt-2 max-w-md text-xs text-slate-500">{message}</p>
+      </div>
     </div>
   );
 }
