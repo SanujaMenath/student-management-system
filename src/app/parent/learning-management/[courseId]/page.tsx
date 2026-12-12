@@ -22,7 +22,13 @@ export default async function CoursePage({
   const childrenResult = await getMyChildrenForLearning();
 
   if (!childrenResult.success) {
-    notFound();
+    return (
+      <LearningCourseEmptyState
+        title="Unable to load learning details"
+        message={childrenResult.error}
+        backHref="/parent/learning-management"
+      />
+    );
   }
 
   if (childrenResult.children.length === 0) {
@@ -35,9 +41,9 @@ export default async function CoursePage({
     );
   }
 
-  const child =
-    childrenResult.children.find((item) => item.id === childId) ??
-    childrenResult.children[0];
+  const child = childId
+    ? childrenResult.children.find((item) => item.id === childId)
+    : childrenResult.children[0];
 
   if (!child) {
     notFound();
@@ -56,7 +62,13 @@ export default async function CoursePage({
   const materialsResult = await getParentLearningMaterials(child.id);
 
   if (!materialsResult.success) {
-    notFound();
+    return (
+      <LearningCourseEmptyState
+        title="Unable to load course materials"
+        message={materialsResult.error}
+        backHref={`/parent/learning-management?child=${encodeURIComponent(child.id)}`}
+      />
+    );
   }
 
   if (materialsResult.materials.length === 0) {
@@ -144,7 +156,10 @@ function LearningCourseEmptyState({
         <ArrowLeft className="h-4 w-4" />
         Back to courses
       </Link>
-      <div className="rounded-2xl border border-dashed border-[#B8D3C8] bg-white px-6 py-10 text-center">
+      <div
+        role="status"
+        className="rounded-2xl border border-dashed border-[#B8D3C8] bg-white px-6 py-10 text-center"
+      >
         <h1 className="text-lg font-bold text-[#082F27]">{title}</h1>
         <p className="mx-auto mt-2 max-w-md text-xs text-slate-500">{message}</p>
       </div>

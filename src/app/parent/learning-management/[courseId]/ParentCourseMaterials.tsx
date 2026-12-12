@@ -139,7 +139,10 @@ export function ParentCourseMaterials({
       </div>
 
       {filteredMaterials.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#B8D3C8] bg-white px-6 py-10 text-center">
+        <div
+          role="status"
+          className="rounded-2xl border border-dashed border-[#B8D3C8] bg-white px-6 py-10 text-center"
+        >
           <p className="text-sm font-semibold text-[#082F27]">
             No materials match these filters
           </p>
@@ -154,7 +157,10 @@ export function ParentCourseMaterials({
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-semibold text-slate-500">
+            <span
+              aria-live="polite"
+              className="text-xs font-semibold text-slate-500"
+            >
               {filtersActive
                 ? `Showing ${filteredMaterials.length} of ${materials.length} materials`
                 : `${materials.length} ${

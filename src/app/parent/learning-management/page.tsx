@@ -29,6 +29,7 @@ export default async function LearningManagementPage({
       <LearningManagementMessage
         title="Unable to load learning management"
         message={childrenResult.error}
+        retryHref="/parent/learning-management"
       />
     );
   }
@@ -53,6 +54,7 @@ export default async function LearningManagementPage({
       <LearningManagementMessage
         title="Unable to load learning materials"
         message={materialsResult.error}
+        retryHref={`/parent/learning-management?child=${encodeURIComponent(child.id)}`}
       />
     );
   }
@@ -132,13 +134,19 @@ export default async function LearningManagementPage({
               </p>
             </div>
           )}
-          <span className="w-fit rounded-full bg-[#E5EEE9] px-3 py-1.5 text-xs font-semibold text-[#14533E]">
+          <span
+            aria-live="polite"
+            className="w-fit rounded-full bg-[#E5EEE9] px-3 py-1.5 text-xs font-semibold text-[#14533E]"
+          >
             {courses.length} {courses.length === 1 ? 'Course' : 'Courses'}
           </span>
         </div>
 
         {courses.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#B8D3C8] bg-white px-6 py-10 text-center">
+          <div
+            role="status"
+            className="rounded-2xl border border-dashed border-[#B8D3C8] bg-white px-6 py-10 text-center"
+          >
             <p className="text-sm font-semibold text-[#082F27]">
               {child.class_id === null
                 ? 'No class assigned yet'
@@ -151,7 +159,7 @@ export default async function LearningManagementPage({
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {courses.map((course, index) => (
               <Link
                 key={course.subject}
@@ -189,14 +197,27 @@ export default async function LearningManagementPage({
 function LearningManagementMessage({
   title,
   message,
+  retryHref,
 }: {
   title: string;
   message: string;
+  retryHref?: string;
 }) {
   return (
-    <div className="space-y-2 rounded-2xl border border-[#D8E4DF] bg-white p-6">
+    <div
+      role="alert"
+      className="space-y-3 rounded-2xl border border-[#D8E4DF] bg-white p-6"
+    >
       <h1 className="text-lg font-bold text-[#082F27]">{title}</h1>
       <p className="text-sm text-slate-600">{message}</p>
+      {retryHref && (
+        <Link
+          href={retryHref}
+          className="inline-flex rounded-xl bg-[#187055] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#145C46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#187055] focus-visible:ring-offset-2"
+        >
+          Try again
+        </Link>
+      )}
     </div>
   );
 }
