@@ -527,3 +527,104 @@ export async function recordManualPayment(input: RecordPaymentInput): Promise<{
 
   return { success: true, receiptNumber };
 }
+
+// ------------------------------------------------------------------------------
+// Payment History & Receipts
+// ------------------------------------------------------------------------------
+
+export interface PaymentReceiptData {
+  receipt_number: string;
+  invoice_number: string;
+  student_name: string;
+  admission_number: string;
+  class_name: string;
+  term: string;
+  billing_month: string;
+  amount: number;
+  amount_paid: number;
+  payment_method: FeeLedgerItem['payment_method'];
+  reference_no: string | null;
+  paid_at: string;
+  notes: string | null;
+}
+
+export async function getPaymentHistory(): Promise<{
+  success: boolean;
+  payments: FeeLedgerItem[];
+  error?: string;
+}> {
+  const context = await requireAdmin();
+  if ('error' in context) {
+    return { success: false, payments: [], error: context.error };
+  }
+
+  const { data, error } = await context.supabase
+    .from('fee_invoices')
+    .select(LEDGER_SELECT)
+    .eq('status', 'paid')
+    .order('paid_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return {
+      success: false,
+      payments: [],
+      error: `Failed to load payment history: ${error.message}`,
+    };
+  }
+
+  const rows = (data ?? []) as unknown as RawLedgerRow[];
+  return { success: true, payments: rows.map(mapLedgerRow) };
+}
+
+export async function getPaymentReceipt(invoiceId: string): Promise<{
+  success: boolean;
+  receipt?: PaymentReceiptData;
+  error?: string;
+}> {
+  const context = await requireAdmin();
+  if ('error' in context) return { success: false, error: context.error };
+
+  const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  if (!uuidRegex.test(invoiceId)) {
+    return { success: false, error: 'Invalid invoice reference.' };
+  }
+
+  const { data, error } = await context.supabase
+    .from('fee_invoices')
+    .select(LEDGER_SELECT)
+    .eq('id', invoiceId)
+    .single();
+
+  if (error || !data) {
+    return { success: false, error: 'Invoice not found.' };
+  }
+
+  const item = mapLedgerRow(data as unknown as RawLedgerRow);
+  if (item.status !== 'paid') {
+    return { success: false, error: 'A receipt is only available for paid invoices.' };
+  }
+
+  const paidAt = item.paid_at ?? item.created_at;
+  const receiptNumber =
+    item.receipt_number ?? buildReceiptNumber(item.id, new Date(paidAt));
+
+  return {
+    success: true,
+    receipt: {
+      receipt_number: receiptNumber,
+      invoice_number: item.invoice_number,
+      student_name: item.student_name,
+      admission_number: item.admission_number,
+      class_name: item.class_name,
+      term: item.term,
+      billing_month: item.billing_month,
+      amount: item.amount,
+      amount_paid: item.amount_paid || item.amount,
+      payment_method: item.payment_method,
+      reference_no: item.reference_no,
+      paid_at: paidAt,
+      notes: item.notes,
+    },
+  };
+}
