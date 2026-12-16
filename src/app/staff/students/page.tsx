@@ -240,11 +240,11 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F8F7] px-6 py-10 lg:px-10">
+    <div className="font-sans text-[#374151]">
 
       {/* Greeting */}
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-[#72839A]">
+        <p className="text-[12px] font-medium uppercase tracking-widest text-[#6B7280]">
           {new Date().toLocaleDateString("en-GB", {
             weekday: "long",
             day: "numeric",
@@ -253,23 +253,23 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
           }).toUpperCase()}
         </p>
 
-        <h1 className="mt-4 text-[32px] font-semibold tracking-tight text-[#082F27]">
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#082F27]">
           Good morning, {staffName}
         </h1>
 
-        <p className="mt-3 text-[16px] text-[#72839A]">
+        <p className="mt-1 text-[14px] text-[#6B7280]">
           Your students are ready for a great day.
         </p>
       </div>
 
       {/* Page heading */}
-      <div className="mt-12 flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-[26px] font-semibold text-[#111827]">
+          <h2 className="text-2xl font-semibold text-[#111827]">
             My Students
           </h2>
 
-          <p className="mt-2 text-sm text-[#72839A]">
+          <p className="mt-1 text-[14px] text-[#6B7280]">
             Students assigned to your classes only.
           </p>
         </div>
@@ -277,7 +277,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
         <button
           type="button"
           onClick={() => openProgressModal()}
-          className="flex items-center gap-3 rounded-xl bg-[#187055] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#145C46]"
+          className="inline-flex items-center gap-3 rounded-[12px] bg-[#187055] px-5 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[#145C46]"
         >
           Record progress
           <ArrowRight size={18} />
@@ -303,12 +303,12 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
       </div>
 
       {/* Search and filters */}
-      <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#D8E4DF] bg-white p-4">
+      <div className="mt-5 flex flex-wrap items-center gap-4 rounded-[16px] border border-[#D8E4DF] bg-white p-5">
 
-        <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-xl border border-[#D8E4DF] px-4 py-3">
+        <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[12px] border border-[#D8E4DF] bg-[#F5F8F7] px-4 py-3">
           <Search
             size={20}
-            className="shrink-0 text-[#72839A]"
+            className="shrink-0 text-[#9CA3AF]"
           />
 
           <input
@@ -319,7 +319,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
             }
             placeholder="Search your students..."
             aria-label="Search your students"
-            className="w-full bg-transparent text-sm text-[#111827] outline-none placeholder:text-[#9CA3AF]"
+            className="w-full bg-transparent text-[14px] text-[#374151] outline-none placeholder:text-[#9CA3AF]"
           />
 
           {localSearch.length > 0 && (
@@ -327,7 +327,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
               type="button"
               onClick={() => setLocalSearch("")}
               aria-label="Clear student search"
-              className="text-gray-400 hover:text-[#082F27]"
+              className="text-[#9CA3AF] hover:text-[#082F27]"
             >
               <X size={18} />
             </button>
@@ -340,7 +340,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
             setProgressFilter(event.target.value)
           }
           aria-label="Filter by progress"
-          className="h-12 min-w-[195px] rounded-xl border border-[#D8E4DF] bg-white px-4 text-sm text-[#111827] outline-none"
+          className="h-12 min-w-[195px] rounded-[12px] border border-[#B8D3C8] bg-white px-4 text-[14px] font-semibold text-[#082F27] outline-none"
         >
           {progressOptions.map((option) => (
             <option key={option} value={option}>
@@ -352,7 +352,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
         <button
           type="button"
           onClick={openFiltersModal}
-          className="flex h-12 items-center gap-2 rounded-xl border border-[#B8D3C8] bg-white px-5 text-sm font-medium text-[#082F27] transition-colors hover:bg-[#F5F8F7]"
+          className="flex h-12 items-center gap-2 rounded-[12px] border border-[#B8D3C8] bg-white px-5 text-[14px] font-semibold text-[#082F27] transition-colors hover:bg-[#F5F8F7]"
         >
           <SlidersHorizontal size={17} />
           Filters
@@ -361,15 +361,15 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
 
       {/* Student cards */}
       {loading ? (
-          <p className="mt-5 text-sm text-gray-500">Loading students...</p>
+          <p className="mt-5 text-[14px] text-[#6B7280]">Loading students...</p>
         ) : loadError ? (
-          <p className="mt-5 text-sm text-red-600">{loadError}</p>
+          <p className="mt-5 text-[14px] text-red-600">{loadError}</p>
         ) : filteredStudents.length > 0 ? (
-        <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
           {filteredStudents.map((student) => (
             <div
               key={student.id}
-              className="rounded-2xl border border-[#D8E4DF] bg-white p-6"
+              className="rounded-[16px] border border-[#D8E4DF] bg-white p-5"
             >
 
               {/* Student heading */}
@@ -439,7 +439,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
                 <button
                   type="button"
                   onClick={() => openProfileModal(student)}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#B8D3C8] px-4 py-3 text-sm font-semibold text-[#187055] hover:bg-[#F5F8F7]"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#B8D3C8] bg-white px-4 py-3 text-[14px] font-semibold text-[#082F27] transition-colors hover:bg-[#F5F8F7]"
                 >
                   <UserRound size={17} />
                   View profile
@@ -448,7 +448,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
                 <button
                   type="button"
                   onClick={() => openProgressModal(student)}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#187055] px-4 py-3 text-sm font-semibold text-white hover:bg-[#145C46]"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#187055] px-4 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[#145C46]"
                 >
                   <ClipboardList size={17} />
                   Record progress
@@ -890,7 +890,7 @@ export default function StaffStudentsPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#F5F8F7] p-10">
+        <div className="text-[14px] text-[#6B7280]">
           Loading students...
         </div>
       }
