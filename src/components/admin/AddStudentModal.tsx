@@ -56,37 +56,37 @@ export default function AddStudentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center text-slate-900 justify-center bg-black/40 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#0C4A35] flex items-center justify-center">
-              <UserPlus className="w-4 h-4" />
+    <div className="fixed inset-0 z-50 flex items-center font-sans text-[#374151] justify-center bg-[#082F27]/60 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-[16px] border border-[#D8E4DF] max-w-lg w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB]">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-[12px] bg-[#F5F8F7] text-[#187055] flex items-center justify-center">
+              <UserPlus className="w-5 h-5" />
             </div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-[16px] font-semibold text-[#111827]">
               Register New Student
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition"
+            className="p-1.5 rounded-[12px] bg-[#F5F8F7] hover:bg-[#E8F0EC] text-[#082F27] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {formError && (
-          <div className="mt-3 p-2.5 rounded-xl bg-red-50 text-red-600 text-xs border border-red-200">
+          <div className="mt-3 p-3 rounded-[12px] bg-red-50 text-red-600 text-[12px] font-medium border border-red-200">
             {formError}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5 mt-4">
+        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
           {/* First Name & Last Name */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 First Name *
               </label>
               <input
@@ -94,11 +94,11 @@ export default function AddStudentModal({
                 name="first_name"
                 required
                 placeholder="e.g. Aarav"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 Last Name *
               </label>
               <input
@@ -106,15 +106,15 @@ export default function AddStudentModal({
                 name="last_name"
                 required
                 placeholder="e.g. Perera"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               />
             </div>
           </div>
 
           {/* Parent Name & Emergency Contact */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 Parent / Guardian Name *
               </label>
               <input
@@ -122,11 +122,11 @@ export default function AddStudentModal({
                 name="parent_name"
                 required
                 placeholder="e.g. Kasun Silva"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 Emergency Contact No *
               </label>
               <input
@@ -134,20 +134,20 @@ export default function AddStudentModal({
                 name="emergency_contact"
                 required
                 placeholder="+94 77 123 4567"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               />
             </div>
           </div>
 
           {/* Class & Status */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 Assign Class
               </label>
               <select
                 name="class_id"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               >
                 <option value="">Select Class</option>
                 {classes.map((c) => (
@@ -158,13 +158,13 @@ export default function AddStudentModal({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 Status
               </label>
               <select
                 name="status"
                 defaultValue="Active"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               >
                 <option value="Active">Active</option>
                 <option value="Needs attention">Needs attention</option>
@@ -174,26 +174,26 @@ export default function AddStudentModal({
           </div>
 
           {/* Date of Birth & Gender */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 Date of Birth *
               </label>
               <input
                 type="date"
                 name="date_of_birth"
                 required
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
                 Gender *
               </label>
               <select
                 name="gender"
                 required
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
               >
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
@@ -202,18 +202,18 @@ export default function AddStudentModal({
           </div>
 
           {/* Form Actions */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E5E7EB]">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 transition"
+              className="px-4 py-2.5 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#0C4A35] hover:bg-[#072B20] text-white transition disabled:opacity-60"
+              className="px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors disabled:opacity-60"
             >
               {isPending ? 'Saving...' : 'Save Student'}
             </button>
