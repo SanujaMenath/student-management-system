@@ -1,8 +1,10 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
-import { createClient as createSupabaseServer } from '@/lib/supabase/server';
 import { careerApplicationTextSchema, validateCareerCv } from '@/lib/validations/careers';
+import { requireAdminContext } from '@/lib/auth/guards';
+import { escapePostgrestFilterPattern } from '@/lib/supabase/filter-utils';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 
 function getAdminClient() {
   return createSupabaseAdmin(
@@ -12,22 +14,20 @@ function getAdminClient() {
   );
 }
 
-async function requireAdmin() {
-  const supabase = await createSupabaseServer();
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) return null;
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  return profile?.role === 'admin' ? user : null;
-}
-
 export async function POST(request: NextRequest) {
   try {
+    const clientIp =
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      request.headers.get('x-real-ip') ||
+      'unknown';
+    const rate = checkRateLimit(`careers:${clientIp}`, 10, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Too many submissions. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
     if (!request.headers.get('content-type')?.startsWith('multipart/form-data')) {
       return NextResponse.json(
         { error: 'Submit the application as multipart/form-data' },
@@ -128,9 +128,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const adminUser = await requireAdmin();
-  if (!adminUser) {
-    return NextResponse.json({ error: 'Admin authentication required' }, { status: 401 });
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const url = request.nextUrl;
@@ -153,9 +153,9 @@ export async function GET(request: NextRequest) {
   }
 
   if (search) {
-    const escapedSearch = search.replace(/[%_]/g, '\\$&').replace(/,/g, ' ');
+    const pattern = escapePostgrestFilterPattern(search);
     query = query.or(
-      `full_name.ilike.%${escapedSearch}%,email.ilike.%${escapedSearch}%,phone.ilike.%${escapedSearch}%,position.ilike.%${escapedSearch}%,cover_message.ilike.%${escapedSearch}%`
+      `full_name.ilike.${pattern},email.ilike.${pattern},phone.ilike.${pattern},position.ilike.${pattern},cover_message.ilike.${pattern}`
     );
   }
 

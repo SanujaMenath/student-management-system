@@ -1,7 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+import { getAuthenticatedStaffContext as getStaffContext } from '@/lib/auth/guards';
+import { escapePostgrestFilterPattern } from '@/lib/supabase/filter-utils';
 import {
   uploadLearningMaterialFile,
   deleteLearningMaterialFile,
@@ -240,99 +241,7 @@ function resolveContentType(
  * 4. Assigned Classes (public.classes) via classes.teacher_id = staff.id
  */
 async function getAuthenticatedStaffContext() {
-  const supabase = await createClient();
-
-  // 1. Authenticate user session
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      error: 'Authentication required. Please log in to continue.',
-      status: 401,
-    };
-  }
-
-  // 2. Verify user profile and role
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, full_name')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile) {
-    return {
-      error: 'User profile not found. Please contact administration.',
-      status: 404,
-    };
-  }
-
-  if (profile.role !== 'staff') {
-    return {
-      error: 'Access denied. Only staff members can perform this action.',
-      status: 403,
-    };
-  }
-
-  // 3. Resolve institutional staff identity linked to this authenticated profile
-  const { data: staff, error: staffError } = await supabase
-    .from('staff')
-    .select('id, full_name, role, status')
-    .eq('profile_id', user.id)
-    .maybeSingle();
-
-  if (staffError) {
-    if (staffError.code === '42703' || staffError.message.includes('profile_id')) {
-      return {
-        error:
-          'Database schema configuration error: column "staff.profile_id" is missing. Please ensure database migration 010_staff_learning_management.sql has been applied to Supabase.',
-        status: 500,
-      };
-    }
-    return {
-      error: `Failed to query staff record: ${staffError.message}`,
-      status: 500,
-    };
-  }
-
-  if (!staff) {
-    return {
-      error:
-        'Your account is not yet linked to an institutional staff profile. Please contact the administrator to complete your assignment.',
-      status: 404,
-    };
-  }
-
-  if (staff.status !== 'Active') {
-    return {
-      error: `Your staff account is currently marked as "${staff.status}". Only active teachers can manage learning materials.`,
-      status: 403,
-    };
-  }
-
-  // 4. Retrieve classes assigned to this teacher
-  const { data: classes, error: classesError } = await supabase
-    .from('classes')
-    .select('id, name, room_number, age_group, schedule')
-    .eq('teacher_id', staff.id)
-    .order('name', { ascending: true });
-
-  if (classesError) {
-    return {
-      error: `Failed to retrieve assigned classes: ${classesError.message}`,
-      status: 500,
-    };
-  }
-
-  return {
-    supabase,
-    user,
-    profile,
-    staff,
-    classes: classes ?? [],
-  };
+  return getStaffContext('manage learning materials');
 }
 
 export async function getStaffAssignedClasses(): Promise<GetAssignedClassesResponse> {
@@ -468,10 +377,10 @@ export async function getStaffLearningMaterials(
     query = query.eq('file_type', filters.fileType);
   }
 
-  // Apply optional text search
+  // Apply optional text search (escaped for PostgREST .or() filter)
   if (filters?.searchQuery && filters.searchQuery.trim() !== '') {
-    const term = `%${filters.searchQuery.trim()}%`;
-    query = query.or(`title.ilike.${term},description.ilike.${term},file_name.ilike.${term}`);
+    const pattern = escapePostgrestFilterPattern(filters.searchQuery.trim());
+    query = query.or(`title.ilike.${pattern},description.ilike.${pattern},file_name.ilike.${pattern}`);
   }
 
   const { data, error } = await query;

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from "next/link";
 import {
   Users,
   UserCheck,
@@ -8,50 +8,52 @@ import {
   Calendar,
   ChevronRight,
   Plus,
-} from 'lucide-react';
-import { getDashboardData } from '@/actions/dashboard';
+} from "lucide-react";
+import { getDashboardData } from "@/actions/dashboard";
 
 export default async function AdminDashboardPage() {
   const data = await getDashboardData();
-  const firstName = data.adminName.split(/\s+/)[0] || 'Administrator';
+  const firstName = data.adminName.split(/\s+/)[0] || "Administrator";
 
   const stats = [
     {
       icon: Users,
-      label: 'Total students',
+      label: "Total students",
       value: String(data.totalStudents),
-      subtext: 'Enrolled records',
+      subtext: "Enrolled records",
     },
     {
       icon: UserCheck,
-      label: 'Active staff',
+      label: "Active staff",
       value: String(data.totalStaff),
       subtext: `${data.totalStaff} active educators`,
-      subtextColor: 'text-emerald-700',
+      subtextColor: "text-emerald-700",
     },
     {
       icon: BookOpen,
-      label: 'Active classes',
+      label: "Active classes",
       value: String(data.activeClasses),
-      subtext: 'Nursery & Pre-K',
+      subtext: "Nursery & Pre-K",
     },
     {
       icon: ClipboardCheck,
-      label: 'Pending admissions',
+      label: "Pending admissions",
       value: String(data.pendingAdmissions),
       subtext: `${data.pendingAdmissions} need review`,
     },
     {
       icon: DollarSign,
-      label: 'Outstanding fees',
+      label: "Outstanding fees",
       value: `LKR ${(data.outstandingFeesLKR / 1000).toFixed(1)}K`,
-      subtext: 'Pending invoice balance',
+      subtext: "Pending invoice balance",
     },
     {
       icon: Calendar,
-      label: 'Upcoming events',
+      label: "Upcoming events",
       value: String(data.upcomingEventsCount),
-      subtext: data.nextEvent ? `Next: ${data.nextEvent.month} ${data.nextEvent.day}` : 'None scheduled',
+      subtext: data.nextEvent
+        ? `Next: ${data.nextEvent.month} ${data.nextEvent.day}`
+        : "None scheduled",
     },
   ];
 
@@ -103,9 +105,15 @@ export default async function AdminDashboardPage() {
               <div className="w-9 h-9 rounded-[12px] bg-[#F5F8F7] text-[#187055] flex items-center justify-center mb-3">
                 <Icon className="w-5 h-5" />
               </div>
-              <p className="text-[12px] font-medium text-[#6B7280]">{s.label}</p>
-              <h3 className="text-2xl font-semibold text-[#111827] mt-1">{s.value}</h3>
-              <p className={`text-[12px] font-medium mt-1 ${s.subtextColor || 'text-[#6B7280]'}`}>
+              <p className="text-[12px] font-medium text-[#6B7280]">
+                {s.label}
+              </p>
+              <h3 className="text-2xl font-semibold text-[#111827] mt-1">
+                {s.value}
+              </h3>
+              <p
+                className={`text-[12px] font-medium mt-1 ${s.subtextColor || "text-[#6B7280]"}`}
+              >
                 {s.subtext}
               </p>
             </div>
@@ -139,9 +147,9 @@ export default async function AdminDashboardPage() {
             </div>
           ) : (
             <div className="h-48 flex items-end justify-around gap-3 px-4 pt-6">
-              {data.classEnrollment.slice(0, 7).map((cls) => (
+              {data.classEnrollment.slice(0, 7).map((cls, idx) => (
                 <div
-                  key={cls.name}
+                  key={`${cls.name}-${idx}`}
                   className="flex flex-col items-center gap-2 h-full justify-end flex-1 min-w-0"
                   title={`${cls.name}: ${cls.enrolled}/${cls.capacity} (${cls.percentage}%)`}
                 >
@@ -167,11 +175,16 @@ export default async function AdminDashboardPage() {
             <p className="text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">
               FEE COLLECTION
             </p>
-            <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">Invoice collection rate</h3>
+            <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">
+              Invoice collection rate
+            </h3>
           </div>
 
           <div className="relative flex items-center justify-center my-2">
-            <svg className="w-40 h-40 transform -rotate-90" viewBox="0 0 100 100">
+            <svg
+              className="w-40 h-40 transform -rotate-90"
+              viewBox="0 0 100 100"
+            >
               <circle
                 cx="50"
                 cy="50"
@@ -196,7 +209,9 @@ export default async function AdminDashboardPage() {
               <span className="text-2xl font-semibold text-[#111827]">
                 {data.feePercentage}%
               </span>
-              <span className="text-[12px] font-medium text-[#6B7280]">Collected</span>
+              <span className="text-[12px] font-medium text-[#6B7280]">
+                Collected
+              </span>
             </div>
           </div>
 
@@ -207,7 +222,9 @@ export default async function AdminDashboardPage() {
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#E5A93C]" />
-              <span>LKR {(data.outstandingFeesLKR / 1000).toFixed(1)}K pending</span>
+              <span>
+                LKR {(data.outstandingFeesLKR / 1000).toFixed(1)}K pending
+              </span>
             </div>
           </div>
         </div>
@@ -222,7 +239,9 @@ export default async function AdminDashboardPage() {
               <p className="text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">
                 RECENT
               </p>
-              <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">Recent enrollments</h3>
+              <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">
+                Recent enrollments
+              </h3>
             </div>
             <Link
               href="/admin/students"
@@ -233,7 +252,9 @@ export default async function AdminDashboardPage() {
           </div>
 
           {data.recentActivity.length === 0 ? (
-            <p className="text-[14px] text-[#6B7280] py-3">No recent enrollments recorded.</p>
+            <p className="text-[14px] text-[#6B7280] py-3">
+              No recent enrollments recorded.
+            </p>
           ) : (
             <div className="divide-y divide-[#E5E7EB]">
               {data.recentActivity.map((act) => (
@@ -247,7 +268,9 @@ export default async function AdminDashboardPage() {
                       {act.initials}
                     </div>
                     <div>
-                      <p className="text-[14px] font-semibold text-[#111827]">{act.title}</p>
+                      <p className="text-[14px] font-semibold text-[#111827]">
+                        {act.title}
+                      </p>
                       <p className="text-[12px] sm:text-[14px] font-normal text-[#6B7280]">
                         {act.description} · {act.timeAgo}
                       </p>
@@ -267,7 +290,9 @@ export default async function AdminDashboardPage() {
               <p className="text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">
                 UP NEXT
               </p>
-              <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">Upcoming events</h3>
+              <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">
+                Upcoming events
+              </h3>
             </div>
             <Link
               href="/admin/events"
@@ -280,13 +305,17 @@ export default async function AdminDashboardPage() {
           {data.nextEvent ? (
             <div className="flex items-center gap-3 p-4 rounded-[12px] bg-[#FFFBF3] border border-amber-200/70">
               <div className="w-11 h-11 rounded-[12px] bg-[#FDECC8] flex flex-col items-center justify-center text-[#B45309] font-semibold shrink-0">
-                <span className="text-[14px] leading-none">{data.nextEvent.day}</span>
+                <span className="text-[14px] leading-none">
+                  {data.nextEvent.day}
+                </span>
                 <span className="text-[10px] uppercase tracking-wider leading-none mt-0.5">
                   {data.nextEvent.month}
                 </span>
               </div>
               <div>
-                <p className="text-[14px] font-semibold text-[#111827]">{data.nextEvent.title}</p>
+                <p className="text-[14px] font-semibold text-[#111827]">
+                  {data.nextEvent.title}
+                </p>
                 <p className="text-[12px] sm:text-[14px] font-normal text-[#6B7280]">
                   {data.nextEvent.time} · {data.nextEvent.location}
                 </p>

@@ -9,6 +9,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { logout } from '@/actions/auth';
 import {
   LayoutDashboard,
   Users,
@@ -150,24 +151,17 @@ export default function StaffLayout({
     setShowProfileModal(false);
   };
 
-  // Logout
   const handleLogout = async () => {
-    if (isLoggingOut) return;
+  if (isLoggingOut) return;
 
-    setIsLoggingOut(true);
-
-    try {
-      // TODO: Connect the real authentication sign-out
-      // once your team's Supabase authentication is ready.
-      // A redirect alone does not terminate the session.
-
-      setShowLogoutModal(false);
-      router.replace("/login");
-      router.refresh();
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
+  setIsLoggingOut(true);
+  try {
+    setShowLogoutModal(false);
+    await logout(); 
+  } finally {
+    setIsLoggingOut(false);
+  }
+};
 
   return (
     <div className="flex min-h-screen bg-[#F5F8F7] font-sans text-[#374151]">

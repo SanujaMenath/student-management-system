@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { DoorOpen, GraduationCap, Plus, Search, UserRound, Users, X, Clock } from 'lucide-react';
 import { createClass, getClassOverview, getTeacherOptions, updateClass } from '@/actions/classes';
 
@@ -49,8 +50,29 @@ export default function AdminClassesPage() {
   };
 
   useEffect(() => {
-    load();
-    getTeacherOptions().then(setTeachers);
+    let active = true;
+    Promise.all([getClassOverview(), getTeacherOptions()]).then(([rows, teacherRows]) => {
+      if (!active) return;
+      setClasses(
+        rows.map((c, i) => ({
+          id: c.id,
+          name: c.name,
+          ageGroup: c.age_group ?? '—',
+          room: c.room_number ?? '—',
+          teacher: c.teacher?.full_name ?? 'Unassigned',
+          teacherId: c.teacher_id,
+          enrolled: c.students?.[0]?.count ?? 0,
+          capacity: c.capacity,
+          schedule: c.schedule ?? '—',
+          color: palette[i % palette.length],
+        }))
+      );
+      setTeachers(teacherRows);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filtered = useMemo(() => {
@@ -195,9 +217,12 @@ export default function AdminClassesPage() {
                 </div>
 
                 <div className="mt-auto flex gap-2 pt-1">
-                  <button type="button" className="flex-1 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] py-2 transition-colors">
+                  <Link
+                    href={`/admin/students?classId=${c.id}`}
+                    className="flex-1 text-center bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] py-2 transition-colors"
+                  >
                     View students
-                  </button>
+                  </Link>
                   <button
                     type="button"
                     onClick={() => openEdit(c)}
