@@ -134,7 +134,6 @@ function Select({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="h-11 w-full cursor-pointer appearance-none rounded-[12px] border border-[#B8D3C8] bg-white pl-3.5 pr-9 text-[14px] font-semibold text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
-        className="h-11 w-full cursor-pointer appearance-none rounded-[12px] border border-[#B8D3C8] bg-white pl-3.5 pr-9 text-[14px] font-semibold text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -143,7 +142,6 @@ function Select({
         ))}
       </select>
       <svg
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
         className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
         viewBox="0 0 20 20"
         fill="none"
@@ -395,7 +393,6 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10 font-sans text-[#374151]">
     <div className="space-y-6 pb-10 font-sans text-[#374151]">
       {/* Header */}
       <div>
@@ -771,7 +768,6 @@ export default function ReportsPage() {
       {isExportDialogOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#082F27]/60 backdrop-blur-sm p-4 print:hidden"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#082F27]/60 backdrop-blur-sm p-4 print:hidden"
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !isExporting) setIsExportDialogOpen(false);
           }}
@@ -780,7 +776,6 @@ export default function ReportsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="export-dialog-title"
-            className="w-full max-w-xl rounded-[16px] border border-[#D8E4DF] bg-white p-5 shadow-xl sm:p-7"
             className="w-full max-w-xl rounded-[16px] border border-[#D8E4DF] bg-white p-5 shadow-xl sm:p-7"
           >
             <h2 id="export-dialog-title" className="text-xl font-bold text-slate-900">
@@ -792,7 +787,6 @@ export default function ReportsPage() {
 
             <form className="mt-6 space-y-4" onSubmit={handleExportSubmit}>
               <div>
-                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-type">
                 <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-type">
                   Report type
                 </label>
@@ -866,7 +860,6 @@ export default function ReportsPage() {
               )}
 
               <div>
-                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-format">
                 <label className="mb-1.5 block text-[12px] font-medium text-[#374151]" htmlFor="export-format">
                   Format
                 </label>

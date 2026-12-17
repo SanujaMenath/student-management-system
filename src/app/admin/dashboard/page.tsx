@@ -6,36 +6,27 @@ import {
   ClipboardCheck,
   DollarSign,
   Calendar,
-  ChevronDown,
   ChevronRight,
+  Plus,
 } from 'lucide-react';
 import { getDashboardData } from '@/actions/dashboard';
 
-const attendanceBars = [
-  { day: 'M', height: '65%' },
-  { day: 'T', height: '80%' },
-  { day: 'W', height: '72%' },
-  { day: 'T', height: '88%' },
-  { day: 'F', height: '85%' },
-  { day: 'S', height: '52%' },
-  { day: 'S', height: '45%' },
-];
-
 export default async function AdminDashboardPage() {
   const data = await getDashboardData();
+  const firstName = data.adminName.split(/\s+/)[0] || 'Administrator';
 
   const stats = [
     {
       icon: Users,
       label: 'Total students',
       value: String(data.totalStudents),
-      subtext: '+12 this term',
+      subtext: 'Enrolled records',
     },
     {
       icon: UserCheck,
-      label: 'Total staff',
+      label: 'Active staff',
       value: String(data.totalStaff),
-      subtext: `${data.totalStaff} registered`,
+      subtext: `${data.totalStaff} active educators`,
       subtextColor: 'text-emerald-700',
     },
     {
@@ -53,8 +44,8 @@ export default async function AdminDashboardPage() {
     {
       icon: DollarSign,
       label: 'Outstanding fees',
-      value: `LKR ${(data.outstandingFeesLKR / 1000).toFixed(0)}K`,
-      subtext: 'Current term balance',
+      value: `LKR ${(data.outstandingFeesLKR / 1000).toFixed(1)}K`,
+      subtext: 'Pending invoice balance',
     },
     {
       icon: Calendar,
@@ -69,27 +60,35 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="space-y-6 font-sans text-[#374151]">
-      {/* Header Greeting & Action */}
+      {/* Header Greeting & Quick Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">
             ADMINISTRATOR OVERVIEW
           </p>
           <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight mt-1">
-            Good morning, Nadeesha
+            Welcome, {firstName}
           </h2>
           <p className="text-[14px] text-[#6B7280] mt-1">
             Here&apos;s what is happening across Handahamy today.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
-        >
-          Quick action
-          <ChevronDown className="w-4 h-4" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/admissions"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#B8D3C8] hover:bg-[#F5F8F7] text-[#082F27] text-[14px] font-semibold rounded-[12px] transition-colors"
+          >
+            Review admissions
+          </Link>
+          <Link
+            href="/admin/students"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Manage students
+          </Link>
+        </div>
       </div>
 
       {/* Top Metric Cards */}
@@ -114,39 +113,52 @@ export default async function AdminDashboardPage() {
         })}
       </div>
 
-      {/* Attendance Bar Chart & Fee Collection Donut */}
+      {/* Class Enrollment Overview & Fee Collection Donut */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Attendance Bar Chart (2 cols) */}
         <div className="lg:col-span-2 bg-white rounded-[16px] p-5 border border-[#D8E4DF] flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">
-                ATTENDANCE OVERVIEW
+                CLASS CAPACITY OVERVIEW
               </p>
               <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">
-                Student attendance
+                Enrollment by classroom
               </h3>
             </div>
-            <button
-              type="button"
+            <Link
+              href="/admin/classes"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] transition-colors"
             >
-              This week
-              <ChevronDown className="w-4 h-4" />
-            </button>
+              Manage classes
+            </Link>
           </div>
 
-          <div className="h-48 flex items-end justify-between px-6 pt-6">
-            {attendanceBars.map((bar, index) => (
-              <div key={index} className="flex flex-col items-center gap-2 h-full justify-end">
+          {data.classEnrollment.length === 0 ? (
+            <div className="h-48 flex items-center justify-center text-[14px] text-[#6B7280]">
+              No classes configured yet.
+            </div>
+          ) : (
+            <div className="h-48 flex items-end justify-around gap-3 px-4 pt-6">
+              {data.classEnrollment.slice(0, 7).map((cls) => (
                 <div
-                  className="w-5 bg-[#187055] rounded-t-md transition-all duration-300"
-                  style={{ height: bar.height }}
-                />
-                <span className="text-[12px] font-medium text-[#6B7280]">{bar.day}</span>
-              </div>
-            ))}
-          </div>
+                  key={cls.name}
+                  className="flex flex-col items-center gap-2 h-full justify-end flex-1 min-w-0"
+                  title={`${cls.name}: ${cls.enrolled}/${cls.capacity} (${cls.percentage}%)`}
+                >
+                  <span className="text-[11px] font-semibold text-[#187055]">
+                    {cls.enrolled}/{cls.capacity}
+                  </span>
+                  <div
+                    className="w-full max-w-[32px] bg-[#187055] rounded-t-md transition-all duration-300 min-h-[6px]"
+                    style={{ height: `${Math.max(cls.percentage, 8)}%` }}
+                  />
+                  <span className="text-[11px] font-medium text-[#6B7280] truncate w-full text-center">
+                    {cls.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Fee Collection Progress */}
@@ -155,7 +167,7 @@ export default async function AdminDashboardPage() {
             <p className="text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">
               FEE COLLECTION
             </p>
-            <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">March progress</h3>
+            <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">Invoice collection rate</h3>
           </div>
 
           <div className="relative flex items-center justify-center my-2">
@@ -191,11 +203,11 @@ export default async function AdminDashboardPage() {
           <div className="flex items-center justify-center gap-4 text-[12px] font-medium text-[#374151]">
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#187055]" />
-              <span>LKR {(data.paidFeesLKR / 1000).toFixed(0)}K paid</span>
+              <span>LKR {(data.paidFeesLKR / 1000).toFixed(1)}K paid</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#E5A93C]" />
-              <span>LKR {(data.outstandingFeesLKR / 1000).toFixed(0)}K pending</span>
+              <span>LKR {(data.outstandingFeesLKR / 1000).toFixed(1)}K pending</span>
             </div>
           </div>
         </div>
@@ -210,7 +222,7 @@ export default async function AdminDashboardPage() {
               <p className="text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">
                 RECENT
               </p>
-              <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">Recent activity</h3>
+              <h3 className="text-[16px] font-semibold text-[#111827] mt-0.5">Recent enrollments</h3>
             </div>
             <Link
               href="/admin/students"
@@ -221,13 +233,14 @@ export default async function AdminDashboardPage() {
           </div>
 
           {data.recentActivity.length === 0 ? (
-            <p className="text-[14px] text-[#6B7280] py-3">No recent activities recorded.</p>
+            <p className="text-[14px] text-[#6B7280] py-3">No recent enrollments recorded.</p>
           ) : (
             <div className="divide-y divide-[#E5E7EB]">
-              {data.recentActivity.map((act, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between py-3 px-2 rounded-[12px] hover:bg-[#F5F8F7] transition-colors cursor-pointer"
+              {data.recentActivity.map((act) => (
+                <Link
+                  key={act.id}
+                  href={`/admin/students/${act.id}`}
+                  className="flex items-center justify-between py-3 px-2 rounded-[12px] hover:bg-[#F5F8F7] transition-colors"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-[12px] bg-[#F5F8F7] text-[#187055] flex items-center justify-center text-[12px] font-semibold">
@@ -241,7 +254,7 @@ export default async function AdminDashboardPage() {
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-[#6B7280]" />
-                </div>
+                </Link>
               ))}
             </div>
           )}

@@ -121,11 +121,13 @@ function StudentsContent() {
 
   const urlSearch = searchParams.get("search") ?? "";
 
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
   const [localSearch, setLocalSearch] = useState(urlSearch);
 
-  useEffect(() => {
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch);
     setLocalSearch(urlSearch);
-  }, [urlSearch]);
+  }
 
   const search = localSearch;
 
