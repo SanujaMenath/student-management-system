@@ -33,21 +33,21 @@ function calcAge(dob: string) {
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-50 py-2.5 text-xs last:border-0">
-      <span className="text-slate-500">{label}</span>
-      <span className="text-right font-semibold text-slate-900">{value}</span>
+    <div className="flex items-start justify-between gap-4 border-b border-[#E5E7EB] py-2.5 text-[14px] last:border-0">
+      <span className="text-[#6B7280]">{label}</span>
+      <span className="text-right font-semibold text-[#111827]">{value}</span>
     </div>
   );
 }
 
 function Card({ title, icon: Icon, children }: { title: string; icon: React.ElementType; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)]">
+    <section className="rounded-[16px] border border-[#D8E4DF] bg-white p-5">
       <div className="mb-3 flex items-center gap-2.5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E5EEE9] text-[#14533E]">
+        <div className="flex h-8 w-8 items-center justify-center rounded-[12px] bg-[#F5F8F7] text-[#187055]">
           <Icon className="h-4 w-4" />
         </div>
-        <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+        <h3 className="text-[16px] font-semibold text-[#111827]">{title}</h3>
       </div>
       {children}
     </section>
@@ -64,11 +64,11 @@ export default async function ChildProfilePage({
 
   if (children.length === 0) {
     return (
-      <div className="space-y-7 text-slate-900">
+      <div className="space-y-6 font-sans text-[#374151]">
         <div>
-          <h2 className="text-3xl font-extrabold tracking-tight">Child profile</h2>
+          <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight">Child profile</h2>
         </div>
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">
+        <div className="rounded-[16px] border border-dashed border-[#B8D3C8] bg-white p-5 text-center text-[14px] text-[#6B7280]">
           No child is linked to your account yet. Please contact the administration desk.
         </div>
       </div>
@@ -106,11 +106,11 @@ export default async function ChildProfilePage({
   });
 
   return (
-    <div className="space-y-7 text-slate-900">
+    <div className="space-y-6 font-sans text-[#374151]">
       {/* Heading */}
       <div>
-        <h2 className="text-3xl font-extrabold tracking-tight">Child profile</h2>
-        <p className="mt-1 text-xs text-slate-500">View your child&apos;s details, health information and progress.</p>
+        <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight">Child profile</h2>
+        <p className="mt-1 text-[14px] text-[#6B7280]">View your child&apos;s details, health information and progress.</p>
       </div>
 
       {/* Child switcher (only when a parent has more than one child) */}
@@ -120,8 +120,10 @@ export default async function ChildProfilePage({
             <Link
               key={c.id}
               href={`/parent/child-profile?child=${c.id}`}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                c.id === row.id ? 'bg-[#14533E] text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              className={`rounded-[12px] px-4 py-2 text-[14px] font-semibold transition-colors ${
+                c.id === row.id
+                  ? 'bg-[#187055] text-white'
+                  : 'bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7]'
               }`}
             >
               {c.first_name}
@@ -131,7 +133,7 @@ export default async function ChildProfilePage({
       )}
 
       {/* Profile header */}
-      <section className="flex flex-col gap-5 rounded-3xl bg-[#0e3b2e] p-6 text-white sm:flex-row sm:items-center sm:p-8">
+      <section className="flex flex-col gap-5 rounded-[16px] bg-[#082F27] p-6 text-white sm:flex-row sm:items-center sm:p-8">
         <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#E5A93C] text-2xl font-extrabold text-slate-900">
           {initials}
         </div>
@@ -212,18 +214,18 @@ export default async function ChildProfilePage({
       {/* Attendance + progress (mock data for now) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Attendance this term" icon={CalendarCheck}>
-          <div className="text-4xl font-extrabold text-[#14533E]">{attendance.rate}%</div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-[#14533E]" style={{ width: `${attendance.rate}%` }} />
+          <div className="text-4xl font-semibold text-[#187055]">{attendance.rate}%</div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F5F8F7]">
+            <div className="h-full rounded-full bg-[#187055]" style={{ width: `${attendance.rate}%` }} />
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 text-center text-xs">
-            <div className="rounded-xl bg-[#E5EEE9] p-3">
-              <div className="text-lg font-bold text-[#14533E]">{attendance.present}</div>
-              <div className="text-slate-500">Days present</div>
+          <div className="mt-4 grid grid-cols-2 gap-3 text-center text-[12px] font-medium">
+            <div className="rounded-[12px] bg-[#F5F8F7] border border-[#D8E4DF] p-3">
+              <div className="text-lg font-semibold text-[#187055]">{attendance.present}</div>
+              <div className="text-[#6B7280]">Days present</div>
             </div>
-            <div className="rounded-xl bg-red-50 p-3">
-              <div className="text-lg font-bold text-red-600">{attendance.absent}</div>
-              <div className="text-slate-500">Days absent</div>
+            <div className="rounded-[12px] bg-red-50 border border-red-200 p-3">
+              <div className="text-lg font-semibold text-[#EF4444]">{attendance.absent}</div>
+              <div className="text-[#6B7280]">Days absent</div>
             </div>
           </div>
         </Card>

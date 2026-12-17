@@ -3,17 +3,20 @@
 import { stripe } from '@/lib/payments/stripe';
 import { createClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
+import { isValidUuid } from '@/lib/supabase/filter-utils';
 
-// Admin Supabase client to safely bypass RLS on server-verified operations
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+function getSupabaseAdmin() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  );
+}
 
 interface CreateCheckoutParams {
   invoiceId: string;
   invoiceNumber: string;
-  amountLKR: number;
+  amountLKR?: number;
   studentName: string;
   admissionNumber: string;
   billingMonth: string;
@@ -21,8 +24,35 @@ interface CreateCheckoutParams {
 
 export async function createStripeCheckoutSession(params: CreateCheckoutParams) {
   try {
+    if (!isValidUuid(params.invoiceId)) {
+      return { error: 'Invalid invoice identifier.' };
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: invoice, error: invoiceErr } = await supabaseAdmin
+      .from('fee_invoices')
+      .select('id, invoice_number, amount, amount_paid, status, billing_month')
+      .eq('id', params.invoiceId)
+      .maybeSingle();
+
+    if (invoiceErr || !invoice) {
+      return { error: 'Invoice not found.' };
+    }
+
+    if (invoice.status !== 'pending') {
+      return { error: `This invoice is already marked as ${invoice.status}.` };
+    }
+
+    const outstandingLkr = Math.max(
+      Number(invoice.amount) - Number(invoice.amount_paid ?? 0),
+      0
+    );
+    if (outstandingLkr <= 0) {
+      return { error: 'No outstanding balance remains on this invoice.' };
+    }
+
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-    const unitAmount = Math.round(params.amountLKR * 100);
+    const unitAmount = Math.round(outstandingLkr * 100);
 
     const session = await stripe.checkout.sessions.create({
       line_items: [
@@ -30,8 +60,8 @@ export async function createStripeCheckoutSession(params: CreateCheckoutParams) 
           price_data: {
             currency: 'lkr',
             product_data: {
-              name: `Tuition Fee - ${params.billingMonth}`,
-              description: `Student: ${params.studentName} (${params.admissionNumber}) | Invoice: ${params.invoiceNumber}`,
+              name: `Tuition Fee - ${invoice.billing_month || params.billingMonth}`,
+              description: `Student: ${params.studentName} (${params.admissionNumber}) | Invoice: ${invoice.invoice_number}`,
             },
             unit_amount: unitAmount,
           },
@@ -39,11 +69,11 @@ export async function createStripeCheckoutSession(params: CreateCheckoutParams) 
         },
       ],
       mode: 'payment',
-      success_url: `${siteUrl}/payments?status=success&invoice_no=${params.invoiceNumber}`,
+      success_url: `${siteUrl}/payments?status=success&session_id={CHECKOUT_SESSION_ID}&invoice_no=${encodeURIComponent(invoice.invoice_number)}`,
       cancel_url: `${siteUrl}/payments?status=cancelled`,
       metadata: {
-        invoiceId: params.invoiceId,
-        invoiceNumber: params.invoiceNumber,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoice_number,
         admissionNumber: params.admissionNumber,
       },
     });
@@ -53,50 +83,118 @@ export async function createStripeCheckoutSession(params: CreateCheckoutParams) 
     }
 
     return { url: session.url };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error initiating Stripe session:', err);
-    return { error: err.message || 'Payment service error' };
+    return {
+      error: err instanceof Error ? err.message : 'Payment service error',
+    };
   }
 }
 
-export async function verifyAndMarkInvoicePaid(invoiceNumber: string) {
+export async function verifyAndMarkInvoicePaid(
+  sessionId: string,
+  expectedInvoiceNumber?: string
+): Promise<{ success: boolean; alreadyPaid?: boolean; error?: string }> {
   try {
-    // Fetch the exact invoice to get the actual amount
+    const cleanSessionId = sessionId?.trim();
+    if (!cleanSessionId || !cleanSessionId.startsWith('cs_')) {
+      return { success: false, error: 'Missing or invalid Stripe checkout session.' };
+    }
+
+    const session = await stripe.checkout.sessions.retrieve(cleanSessionId);
+    if (session.payment_status !== 'paid' || session.status !== 'complete') {
+      return {
+        success: false,
+        error: 'Payment has not been completed in Stripe.',
+      };
+    }
+
+    const invoiceId = session.metadata?.invoiceId;
+    const invoiceNumber = session.metadata?.invoiceNumber;
+
+    if (!invoiceId || !isValidUuid(invoiceId) || !invoiceNumber) {
+      return {
+        success: false,
+        error: 'Checkout session is missing valid invoice metadata.',
+      };
+    }
+
+    if (expectedInvoiceNumber && expectedInvoiceNumber.trim() !== invoiceNumber) {
+      return {
+        success: false,
+        error: 'Invoice number does not match the Stripe checkout session.',
+      };
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
     const { data: inv, error: fetchErr } = await supabaseAdmin
       .from('fee_invoices')
-      .select('id, amount, status')
+      .select('id, invoice_number, amount, amount_paid, status')
+      .eq('id', invoiceId)
       .eq('invoice_number', invoiceNumber)
-      .single();
+      .maybeSingle();
 
     if (fetchErr || !inv) {
       console.error('Invoice not found for marking paid:', fetchErr);
-      return { success: false };
+      return { success: false, error: 'Invoice record not found.' };
     }
 
-    // Mark as paid using admin privileges
-    const { error: updateErr } = await supabaseAdmin
+    if (inv.status === 'paid') {
+      return { success: true, alreadyPaid: true };
+    }
+
+    const expectedCents = Math.round(
+      Math.max(Number(inv.amount) - Number(inv.amount_paid ?? 0), 0) * 100
+    );
+    if (
+      session.currency?.toLowerCase() !== 'lkr' ||
+      typeof session.amount_total !== 'number' ||
+      session.amount_total < expectedCents
+    ) {
+      return {
+        success: false,
+        error: 'Stripe payment amount does not match the invoice balance.',
+      };
+    }
+
+    const paymentIntentId =
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id ?? cleanSessionId;
+
+    const { data: updatedRows, error: updateErr } = await supabaseAdmin
       .from('fee_invoices')
       .update({
         status: 'paid',
         amount_paid: inv.amount,
         payment_method: 'card',
+        reference_no: paymentIntentId,
         paid_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
-      .eq('invoice_number', invoiceNumber);
+      .eq('id', inv.id)
+      .eq('status', 'pending')
+      .select('id');
 
     if (updateErr) {
       console.error('Error updating invoice status:', updateErr.message);
-      return { success: false };
+      return { success: false, error: 'Failed to update invoice status.' };
     }
 
-    // Clear Next.js cache so the admin table updates immediately
+    if (!updatedRows || updatedRows.length === 0) {
+      return { success: true, alreadyPaid: true };
+    }
+
     revalidatePath('/admin/fees');
     revalidatePath('/admin/dashboard');
+    revalidatePath('/payments');
 
     return { success: true };
-  } catch (e) {
+  } catch (e: unknown) {
     console.error('Failed to verify invoice:', e);
-    return { success: false };
+    return {
+      success: false,
+      error: e instanceof Error ? e.message : 'Unable to verify Stripe payment.',
+    };
   }
 }

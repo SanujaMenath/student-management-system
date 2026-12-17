@@ -37,15 +37,15 @@ const courses = [
 
 export default function LearningManagementPage() {
   return (
-    <div className="space-y-7 text-slate-900">
+    <div className="space-y-6 font-sans text-[#374151]">
 
       {/* Page Heading */}
       <div>
-        <h2 className="text-3xl font-extrabold tracking-tight">
+        <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight">
           Learning management
         </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Follow your child's learning journey.
+        <p className="mt-1 text-[14px] text-[#6B7280]">
+          Follow your child&apos;s learning journey.
         </p>
       </div>
 
@@ -54,17 +54,17 @@ export default function LearningManagementPage() {
 
         <div className="flex items-center justify-between">
 
-          <span className="rounded-full bg-[#E5EEE9] px-3 py-1.5 text-xs font-semibold text-[#14533E]">
+          <span className="rounded-full bg-[#F5F8F7] border border-[#D8E4DF] px-3 py-1.5 text-[12px] font-medium text-[#187055]">
             {courses.length} Courses
           </span>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           {courses.map((course) => (
             <Link
               key={course.id}
               href={`/parent/learning-management/${course.id}`}
-              className="group flex items-center gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] transition hover:border-[#B7D2C5] hover:shadow-md"
+              className="group flex items-center gap-4 rounded-[16px] border border-[#D8E4DF] bg-white p-5 transition-colors hover:border-[#B8D3C8]"
             >
 
               {/* Color Indicator */}
@@ -75,20 +75,20 @@ export default function LearningManagementPage() {
 
                 
 
-                <h4 className="mt-1 text-base font-bold text-slate-900">
+                <h4 className="mt-1 text-[16px] font-semibold text-[#111827]">
                   {course.courseName}
                 </h4>
 
 
-                <p className="mt-1.5 text-[11px] text-slate-400">
+                <p className="mt-1.5 text-[12px] sm:text-[14px] font-normal text-[#6B7280]">
                   {course.class}
                 </p>
 
               </div>
 
               {/* View Course */}
-              <div className="flex shrink-0 items-center gap-2 text-[#14533E]">
-                <span className="hidden text-xs font-semibold sm:block">
+              <div className="flex shrink-0 items-center gap-2 text-[#187055]">
+                <span className="hidden text-[14px] font-semibold sm:block">
                   View course
                 </span>
                 <ChevronRight className="h-5 w-5 transition group-hover:translate-x-1" />

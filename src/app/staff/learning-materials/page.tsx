@@ -311,23 +311,23 @@ export default function StaffLearningMaterialsPage() {
     selectedFileType !== 'All';
 
   return (
-    <div className="space-y-6 text-slate-900 pb-10">
+    <div className="space-y-6 font-sans text-[#374151]">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold tracking-widest text-[#187055] uppercase">
-              Staff Portal
+            <span className="text-[12px] font-medium tracking-widest text-[#187055] uppercase">
+              STAFF PORTAL
             </span>
-            <span className="text-slate-300">•</span>
-            <span className="text-[11px] font-semibold text-slate-500">
+            <span className="text-[#D8E4DF]">•</span>
+            <span className="text-[12px] font-medium text-[#6B7280]">
               Learning Management
             </span>
           </div>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#082F27] sm:text-3xl">
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#082F27]">
             Learning Materials
           </h1>
-          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+          <p className="mt-1 text-[14px] text-[#6B7280]">
             Upload and manage educational handouts, practice worksheets, and media for your assigned class.
           </p>
         </div>
@@ -336,7 +336,7 @@ export default function StaffLearningMaterialsPage() {
           <button
             type="button"
             onClick={() => setIsUploadModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#187055] px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-[#145C46] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/40 transition"
+            className="inline-flex items-center gap-2 rounded-[12px] bg-[#187055] px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-[#145C46] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/40 transition-colors"
           >
             <Plus className="h-4 w-4" />
             <span>Upload Material</span>
@@ -411,7 +411,7 @@ export default function StaffLearningMaterialsPage() {
 
           {/* Result Count and Grid */}
           {isClassLoading ? (
-            <div className="flex h-48 items-center justify-center rounded-2xl border border-slate-200 bg-white">
+            <div className="flex h-48 items-center justify-center rounded-[16px] border border-[#D8E4DF] bg-white p-5">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#187055] border-t-transparent" />
             </div>
           ) : materials.length === 0 ? (
@@ -421,7 +421,7 @@ export default function StaffLearningMaterialsPage() {
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-semibold text-slate-500">
+                <span className="text-[12px] font-medium text-[#6B7280]">
                   {isFiltered
                     ? `Showing ${filteredMaterials.length} of ${materials.length} materials`
                     : `${materials.length} ${
@@ -432,14 +432,14 @@ export default function StaffLearningMaterialsPage() {
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="text-xs font-semibold text-[#187055] hover:underline"
+                    className="text-[12px] font-semibold text-[#187055] hover:underline"
                   >
                     Clear filters
                   </button>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {filteredMaterials.map((material) => (
                   <MaterialCard
                     key={material.id}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import {
   Lock,
@@ -14,21 +14,22 @@ import { login } from "@/actions/auth";
 
 type Role = "Admin" | "Staff" | "Parent";
 
+const REMEMBER_EMAIL_KEY = "handahamy_remember_email";
+const emptySubscribe = () => () => {};
+
 export default function LoginPage() {
   const [selectedRole, setSelectedRole] = useState<Role>("Parent");
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [savedEmail, setSavedEmail] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
+  const storedEmail = useSyncExternalStore(
+    emptySubscribe,
+    () => localStorage.getItem(REMEMBER_EMAIL_KEY) ?? "",
+    () => ""
+  );
+  const [rememberMeOverride, setRememberMeOverride] = useState<boolean | null>(null);
+  const rememberMe = rememberMeOverride ?? Boolean(storedEmail);
+  const savedEmail = storedEmail;
   const [showPassword, setShowPassword] = useState(false);
-
-  useEffect(() => {
-    const storedEmail = localStorage.getItem("handahamy_remember_email");
-    if (storedEmail) {
-      setSavedEmail(storedEmail);
-      setRememberMe(true);
-    }
-  }, []);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -202,7 +203,7 @@ export default function LoginPage() {
                   type="checkbox"
                   name="rememberMe"
                   checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
+                  onChange={(e) => setRememberMeOverride(e.target.checked)}
                   className="w-4 h-4 rounded border-slate-300 text-[#14533e] focus:ring-[#14533e]"
                 />
                 <span className="text-xs text-slate-600">Remember me</span>

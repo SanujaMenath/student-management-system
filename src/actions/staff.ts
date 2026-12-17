@@ -1,60 +1,35 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
+import { getAuthenticatedStaffContext } from '@/lib/auth/guards';
+import { isValidUuid } from '@/lib/supabase/filter-utils';
 import type { StudentRecord } from '@/actions/students';
 
-export async function getStaffStudents(): Promise<StudentRecord[]> {
-  const supabase = await createClient();
+export interface StaffStudentsOverview {
+  staffName: string;
+  students: StudentRecord[];
+  progressByStudent: Record<string, string>;
+}
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error('You must be logged in to view students.');
+/**
+ * Combined loader for Staff Students page: performs one auth/profile/staff/class
+ * resolution and loads assigned students plus their latest progress in parallel.
+ */
+export async function getStaffStudentsOverview(): Promise<StaffStudentsOverview> {
+  const context = await getAuthenticatedStaffContext('view students');
+  if ('error' in context) {
+    throw new Error(context.error);
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, full_name')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || profile?.role !== 'staff') {
-    throw new Error('Only staff members can access this page.');
-  }
-
-  const { data: staff, error: staffError } = await supabase
-    .from('staff')
-    .select('id')
-    .eq('profile_id', user.id)
-    .maybeSingle();
-
-  if (staffError) {
-    throw new Error(staffError.message);
-  }
-
-  if (!staff) {
-    return [];
-  }
-
-  const { data: classes, error: classesError } = await supabase
-    .from('classes')
-    .select('id, name')
-    .eq('teacher_id', staff.id);
-
-  if (classesError) {
-    throw new Error(classesError.message);
-  }
-
-  const classIds = (classes ?? []).map((item) => item.id);
-
+  const classIds = context.classes.map((item) => item.id);
   if (classIds.length === 0) {
-    return [];
+    return {
+      staffName: context.staff.full_name || context.profile.full_name || 'Staff Member',
+      students: [],
+      progressByStudent: {},
+    };
   }
 
-  const { data: students, error: studentsError } = await supabase
+  const { data: students, error: studentsError } = await context.supabase
     .from('students')
     .select(`
       id,
@@ -80,33 +55,47 @@ export async function getStaffStudents(): Promise<StudentRecord[]> {
     throw new Error(studentsError.message);
   }
 
-  return (students as unknown as StudentRecord[]) ?? [];
+  const studentRows = (students as unknown as StudentRecord[]) ?? [];
+  const studentIds = studentRows.map((s) => s.id);
+  const progressByStudent: Record<string, string> = {};
+
+  if (studentIds.length > 0) {
+    const { data: progressData, error: progressError } = await context.supabase
+      .from('student_progress')
+      .select('student_id, progress_level')
+      .in('student_id', studentIds)
+      .order('recorded_at', { ascending: false });
+
+    if (progressError) {
+      throw new Error(progressError.message);
+    }
+
+    for (const record of progressData ?? []) {
+      if (!(record.student_id in progressByStudent)) {
+        progressByStudent[record.student_id] = record.progress_level;
+      }
+    }
+  }
+
+  return {
+    staffName: context.staff.full_name || context.profile.full_name || 'Staff Member',
+    students: studentRows,
+    progressByStudent,
+  };
 }
+
+export async function getStaffStudents(): Promise<StudentRecord[]> {
+  const overview = await getStaffStudentsOverview();
+  return overview.students;
+}
+
 export async function getStaffName(): Promise<string> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("You must be logged in.");
+  const context = await getAuthenticatedStaffContext('access the staff portal');
+  if ('error' in context) {
+    throw new Error(context.error);
   }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role, full_name")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || profile?.role !== "staff") {
-    throw new Error("Only staff members can access this page.");
-  }
-
-  return profile.full_name || "Staff Member";
+  return context.staff.full_name || context.profile.full_name || 'Staff Member';
 }
-
 
 export async function saveStudentProgress(input: {
   studentId: string;
@@ -114,89 +103,58 @@ export async function saveStudentProgress(input: {
   progressLevel: string;
   teacherNote: string;
 }): Promise<void> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("You must be logged in.");
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || profile?.role !== "staff") {
-    throw new Error("Only staff members can record progress.");
+  const context = await getAuthenticatedStaffContext('record student progress');
+  if ('error' in context) {
+    throw new Error(context.error);
   }
 
   const validLearningAreas = [
-    "Language and literacy",
-    "Numeracy",
-    "Creative activities",
-    "Social development",
-    "Physical development",
+    'Language and literacy',
+    'Numeracy',
+    'Creative activities',
+    'Social development',
+    'Physical development',
   ];
 
   const validProgressLevels = [
-    "Excellent progress",
-    "Developing well",
-    "Needs reading support",
+    'Excellent progress',
+    'Developing well',
+    'Needs reading support',
   ];
 
   if (
     !input.studentId ||
+    !isValidUuid(input.studentId) ||
     !validLearningAreas.includes(input.learningArea) ||
     !validProgressLevels.includes(input.progressLevel)
   ) {
-    throw new Error("Invalid progress information.");
+    throw new Error('Invalid progress information.');
   }
 
-  const { data: staff, error: staffError } = await supabase
-    .from("staff")
-    .select("id")
-    .eq("profile_id", user.id)
-    .maybeSingle();
-
-  if (staffError || !staff) {
-    throw new Error("Staff account not found.");
+  const assignedClassIds = context.classes.map((c) => c.id);
+  if (assignedClassIds.length === 0) {
+    throw new Error('You are not assigned to any classes.');
   }
 
-  const { data: student, error: studentError } = await supabase
-    .from("students")
-    .select("id, class_id")
-    .eq("id", input.studentId)
+  const { data: student, error: studentError } = await context.supabase
+    .from('students')
+    .select('id, class_id')
+    .eq('id', input.studentId)
     .maybeSingle();
 
   if (studentError || !student?.class_id) {
-    throw new Error("Student not found.");
+    throw new Error('Student not found.');
   }
 
-  const { data: assignedClass, error: classError } = await supabase
-    .from("classes")
-    .select("id")
-    .eq("id", student.class_id)
-    .eq("teacher_id", staff.id)
-    .maybeSingle();
-
-  if (classError) {
-    throw new Error(classError.message);
+  if (!assignedClassIds.includes(student.class_id)) {
+    throw new Error('You are not assigned to this student.');
   }
 
-  if (!assignedClass) {
-    throw new Error("You are not assigned to this student.");
-  }
-
-  const { error: insertError } = await supabase
-    .from("student_progress")
+  const { error: insertError } = await context.supabase
+    .from('student_progress')
     .insert({
       student_id: input.studentId,
-      staff_id: user.id,
+      staff_id: context.user.id,
       learning_area: input.learningArea,
       progress_level: input.progressLevel,
       teacher_note: input.teacherNote.trim() || null,
@@ -207,51 +165,14 @@ export async function saveStudentProgress(input: {
   }
 }
 
-
 export async function getStaffStudentProgress(): Promise<
   { student_id: string; progress_level: string }[]
 > {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("You must be logged in.");
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || profile?.role !== "staff") {
-    throw new Error("Only staff members can view progress.");
-  }
-
-  const { data, error } = await supabase
-    .from("student_progress")
-    .select("student_id, progress_level")
-    .order("recorded_at", { ascending: false });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  // Keep the latest recorded progress for each student.
-  const latest = new Map<string, string>();
-
-  for (const record of data ?? []) {
-    if (!latest.has(record.student_id)) {
-      latest.set(record.student_id, record.progress_level);
-    }
-  }
-
-  return Array.from(latest, ([student_id, progress_level]) => ({
-    student_id,
-    progress_level,
-  }));
+  const overview = await getStaffStudentsOverview();
+  return Object.entries(overview.progressByStudent).map(
+    ([student_id, progress_level]) => ({
+      student_id,
+      progress_level,
+    })
+  );
 }

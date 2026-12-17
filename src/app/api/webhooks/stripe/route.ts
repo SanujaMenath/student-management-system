@@ -1,7 +1,10 @@
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
+import type Stripe from 'stripe';
 import { stripe } from '@/lib/payments/stripe';
 import { createClient } from '@supabase/supabase-js';
+import { isValidUuid } from '@/lib/supabase/filter-utils';
 
 // Use direct service client for background webhook tasks
 const supabaseAdmin = createClient(
@@ -20,25 +23,33 @@ export async function POST(req: Request) {
     );
   }
 
-  let event;
+  let event: Stripe.Event;
   try {
     event = stripe.webhooks.constructEvent(
       body,
       signature,
       process.env.STRIPE_WEBHOOK_SECRET
     );
-  } catch (err: any) {
-    console.error(`Webhook signature verification failed: ${err.message}`);
-    return NextResponse.json({ error: err.message }, { status: 400 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Invalid webhook signature';
+    console.error(`Webhook signature verification failed: ${message}`);
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 
   if (event.type === 'checkout.session.completed') {
-    const session = event.data.object as any;
+    const session = event.data.object as Stripe.Checkout.Session;
     const invoiceId = session.metadata?.invoiceId;
-    const paymentIntentId = session.payment_intent;
+    const paymentIntentId =
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id ?? null;
     const totalPaid = (session.amount_total || 0) / 100;
 
-    if (invoiceId) {
+    if (
+      invoiceId &&
+      isValidUuid(invoiceId) &&
+      session.payment_status === 'paid'
+    ) {
       const { error } = await supabaseAdmin
         .from('fee_invoices')
         .update({
@@ -49,7 +60,8 @@ export async function POST(req: Request) {
           paid_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
-        .eq('id', invoiceId);
+        .eq('id', invoiceId)
+        .eq('status', 'pending');
 
       if (error) {
         console.error('Failed to update invoice in database:', error.message);
@@ -58,6 +70,10 @@ export async function POST(req: Request) {
           { status: 500 }
         );
       }
+
+      revalidatePath('/admin/fees');
+      revalidatePath('/admin/dashboard');
+      revalidatePath('/payments');
     }
   }
 
