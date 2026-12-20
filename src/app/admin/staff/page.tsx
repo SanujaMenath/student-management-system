@@ -1,157 +1,160 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import Link from 'next/link';
-import { 
-  Search, 
-  Filter, 
-  ChevronDown, 
-  ArrowRight, 
-  ShieldCheck, 
-  X 
+import { useEffect, useMemo, useState, useTransition } from 'react';
+import {
+  Search,
+  ChevronDown,
+  ArrowRight,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
+import {
+  createStaffMember,
+  getStaffDirectory,
+  updateStaffMemberStatus,
+  type StaffDirectoryRecord,
+  type StaffStatus,
+} from '@/actions/staff-directory';
 
-export type StaffStatus = 'Active' | 'On leave' | 'Inactive';
-
-export interface StaffItem {
-  id: string;
-  name: string;
-  role: string;
-  assignedClass: string;
-  contact: string;
-  status: StaffStatus;
-}
-
-const initialStaff: StaffItem[] = [
-  {
-    id: 'STF-018',
-    name: 'Dilani Fernando',
-    role: 'Class Teacher',
-    assignedClass: 'Bright Beginners',
-    contact: '077 234 5678',
-    status: 'Active',
-  },
-  {
-    id: 'STF-014',
-    name: 'Madhavi Silva',
-    role: 'Class Teacher',
-    assignedClass: 'Little Explorers',
-    contact: '071 455 8920',
-    status: 'Active',
-  },
-  {
-    id: 'STF-011',
-    name: 'Sachini Perera',
-    role: 'Teaching Assistant',
-    assignedClass: 'School Ready',
-    contact: '076 381 4421',
-    status: 'Active',
-  },
-  {
-    id: 'STF-006',
-    name: 'Ruwan Jayasena',
-    role: 'Administrator',
-    assignedClass: '—',
-    contact: '075 229 1840',
-    status: 'On leave',
-  },
-];
+const PAGE_SIZE = 10;
 
 export default function AdminStaffPage() {
-  const [staffList, setStaffList] = useState<StaffItem[]>(initialStaff);
+  const [staffList, setStaffList] = useState<StaffDirectoryRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
+  const [page, setPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedMember, setSelectedMember] = useState<StaffDirectoryRecord | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
-  // Form State for "Add Staff Member"
   const [formData, setFormData] = useState({
-    name: '',
+    full_name: '',
     role: 'Class Teacher',
-    assignedClass: '',
+    assigned_class: '',
     contact: '',
     status: 'Active' as StaffStatus,
   });
 
-  // Filter logic
+  useEffect(() => {
+    let active = true;
+    getStaffDirectory()
+      .then((rows) => {
+        if (active) setStaffList(rows);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filteredStaff = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
     return staffList.filter((member) => {
-      const q = searchQuery.toLowerCase().trim();
-      
-      const matchesSearch = 
+      const matchesSearch =
         q === '' ||
-        member.name.toLowerCase().includes(q) ||
+        member.full_name.toLowerCase().includes(q) ||
         member.id.toLowerCase().includes(q) ||
         member.role.toLowerCase().includes(q) ||
-        member.assignedClass.toLowerCase().includes(q) ||
-        member.contact.includes(q);
+        (member.assigned_class ?? '').toLowerCase().includes(q) ||
+        member.contact.toLowerCase().includes(q);
 
-      const matchesStatus = 
+      const matchesStatus =
         selectedStatus === 'All' || member.status === selectedStatus;
 
       return matchesSearch && matchesStatus;
     });
   }, [staffList, searchQuery, selectedStatus]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredStaff.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedStaff = filteredStaff.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
   const handleAddStaff = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.contact) return;
+    setErrorMsg(null);
+    const fd = new FormData();
+    fd.append('full_name', formData.full_name);
+    fd.append('role', formData.role);
+    fd.append('assigned_class', formData.assigned_class);
+    fd.append('contact', formData.contact);
+    fd.append('status', formData.status);
 
-    const newId = `STF-0${19 + staffList.length}`;
-    const newMember: StaffItem = {
-      id: newId,
-      name: formData.name,
-      role: formData.role,
-      assignedClass: formData.assignedClass.trim() || '—',
-      contact: formData.contact,
-      status: formData.status,
-    };
+    startTransition(async () => {
+      const res = await createStaffMember(fd);
+      if (res?.error) {
+        setErrorMsg(res.error);
+        return;
+      }
+      if (res?.member) {
+        setStaffList((prev) => [res.member!, ...prev]);
+      }
+      setIsModalOpen(false);
+      setFormData({
+        full_name: '',
+        role: 'Class Teacher',
+        assigned_class: '',
+        contact: '',
+        status: 'Active',
+      });
+    });
+  };
 
-    setStaffList([newMember, ...staffList]);
-    setIsModalOpen(false);
-    setFormData({
-      name: '',
-      role: 'Class Teacher',
-      assignedClass: '',
-      contact: '',
-      status: 'Active',
+  const handleStatusChange = (id: string, status: StaffStatus) => {
+    setErrorMsg(null);
+    startTransition(async () => {
+      const res = await updateStaffMemberStatus(id, status);
+      if (res?.error) {
+        setErrorMsg(res.error);
+        return;
+      }
+      setStaffList((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, status } : m))
+      );
+      setSelectedMember((prev) => (prev && prev.id === id ? { ...prev, status } : prev));
     });
   };
 
   return (
     <div className="space-y-6 font-sans text-[#374151]">
-      {/* Header Greeting & Context */}
-      <div>
-        <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">
-          ADMINISTRATOR CONSOLE
-        </p>
-        <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight mt-1">
-          Good morning, Nadeesha
-        </h2>
-        <p className="text-[14px] text-[#6B7280] mt-1">
-          Here&apos;s what is happening across Handahamy today.
-        </p>
-      </div>
-
       {/* Page Title & Add Staff Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-[#111827] tracking-tight">
-            Staff
+          <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">
+            ADMINISTRATOR CONSOLE
+          </p>
+          <h1 className="text-3xl font-semibold text-[#082F27] tracking-tight mt-1">
+            Staff Directory
           </h1>
           <p className="text-[14px] text-[#6B7280] mt-0.5">
-            Manage staff profiles, roles, class assignments and schedules.
+            Manage staff profiles, roles, class assignments, and active status.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setIsModalOpen(true)}
+          onClick={() => {
+            setErrorMsg(null);
+            setIsModalOpen(true);
+          }}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
         >
           Add staff member
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
+
+      {errorMsg && (
+        <div role="alert" className="p-3 rounded-[12px] bg-red-50 border border-red-200 text-red-700 text-[13px] font-medium">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Main Staff Data Table Card */}
       <div className="bg-white rounded-[16px] border border-[#D8E4DF] overflow-hidden">
@@ -162,34 +165,32 @@ export default function AdminStaffPage() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search staff..."
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search staff by name, ID, role, or class..."
+              aria-label="Search staff"
               className="w-full pl-11 pr-4 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-[#F5F8F7] text-[#374151] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
             />
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="relative">
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                className="appearance-none pl-4 pr-9 py-2.5 text-[14px] font-semibold rounded-[12px] border border-[#B8D3C8] bg-white text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
-              >
-                <option value="All">All statuses</option>
-                <option value="Active">Active</option>
-                <option value="On leave">On leave</option>
-                <option value="Inactive">Inactive</option>
-              </select>
-              <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] pointer-events-none" />
-            </div>
-
-            <button
-              type="button"
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] transition-colors"
+          <div className="relative w-full sm:w-auto">
+            <select
+              aria-label="Filter by staff status"
+              value={selectedStatus}
+              onChange={(e) => {
+                setSelectedStatus(e.target.value);
+                setPage(1);
+              }}
+              className="appearance-none w-full sm:w-auto pl-4 pr-9 py-2.5 text-[14px] font-semibold rounded-[12px] border border-[#B8D3C8] bg-white text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
             >
-              <Filter className="w-4 h-4 text-[#082F27]" />
-              Filters
-            </button>
+              <option value="All">All statuses</option>
+              <option value="Active">Active</option>
+              <option value="On leave">On leave</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+            <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] pointer-events-none" />
           </div>
         </div>
 
@@ -208,26 +209,32 @@ export default function AdminStaffPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB] text-[14px]">
-              {filteredStaff.length === 0 ? (
+              {loading ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-[#6B7280]">
-                    No staff members currently found. Click &quot;Add staff member&quot; to register a new record.
+                    Loading staff directory...
+                  </td>
+                </tr>
+              ) : paginatedStaff.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-[#6B7280]">
+                    No staff members found. Click &quot;Add staff member&quot; to register a new record.
                   </td>
                 </tr>
               ) : (
-                filteredStaff.map((member) => (
+                paginatedStaff.map((member) => (
                   <tr key={member.id} className="hover:bg-[#F5F8F7]/70 transition-colors">
                     <td className="py-4 px-5 text-[#6B7280] font-medium text-[12px]">
                       {member.id}
                     </td>
                     <td className="py-4 px-5 font-semibold text-[#111827]">
-                      {member.name}
+                      {member.full_name}
                     </td>
                     <td className="py-4 px-5 text-[#374151]">
                       {member.role}
                     </td>
                     <td className="py-4 px-5 text-[#374151]">
-                      {member.assignedClass}
+                      {member.assigned_class || '—'}
                     </td>
                     <td className="py-4 px-5 text-[#374151] font-medium">
                       {member.contact}
@@ -246,13 +253,14 @@ export default function AdminStaffPage() {
                       </span>
                     </td>
                     <td className="py-4 px-5 text-right">
-                      <Link
-                        href={`/admin/staff/${member.id}`}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMember(member)}
                         className="inline-flex items-center gap-1 text-[14px] font-semibold text-[#187055] hover:text-[#145C46] transition-colors"
                       >
-                        View
+                        Manage
                         <span className="text-[12px]">&gt;</span>
-                      </Link>
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -267,26 +275,20 @@ export default function AdminStaffPage() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
               className="px-3 py-1.5 rounded-[12px] bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7] disabled:opacity-50 text-[12px] font-semibold transition-colors"
-              disabled
             >
               Previous
             </button>
+            <span className="px-2 text-[#374151]">
+              Page {safePage} of {totalPages}
+            </span>
             <button
               type="button"
-              className="w-7 h-7 rounded-[12px] bg-[#187055] text-white font-semibold text-[12px] flex items-center justify-center"
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className="w-7 h-7 rounded-[12px] hover:bg-[#F5F8F7] text-[#374151] text-[12px] font-medium flex items-center justify-center"
-            >
-              2
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-[12px] bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7] text-[12px] font-semibold transition-colors"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-[12px] bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7] disabled:opacity-50 text-[12px] font-semibold transition-colors"
             >
               Next
             </button>
@@ -304,7 +306,7 @@ export default function AdminStaffPage() {
             Administrative access active
           </h4>
           <p className="text-[12px] sm:text-[14px] font-normal text-[#6B7280] mt-0.5">
-            Changes to staff are recorded in the system audit log.
+            Staff records are persisted directly in the Supabase directory.
           </p>
         </div>
       </div>
@@ -312,47 +314,61 @@ export default function AdminStaffPage() {
       {/* Add Staff Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-          <div 
-            className="absolute inset-0 bg-[#082F27]/60 backdrop-blur-sm transition-opacity" 
+          <div
+            className="absolute inset-0 bg-[#082F27]/60 backdrop-blur-sm transition-opacity"
             onClick={() => setIsModalOpen(false)}
           />
-          <div className="relative bg-white rounded-[16px] border border-[#D8E4DF] w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-staff-title"
+            className="relative bg-white rounded-[16px] border border-[#D8E4DF] w-full max-w-lg shadow-2xl overflow-hidden"
+          >
             <div className="px-6 pt-6 pb-4 border-b border-[#E5E7EB]">
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setIsModalOpen(false)}
                 className="absolute top-6 right-6 p-1.5 bg-[#F5F8F7] hover:bg-[#E8F0EC] text-[#082F27] rounded-[12px] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
-              
+
               <p className="text-[12px] font-medium tracking-widest uppercase text-[#187055] mb-1">
                 ADMIN PORTAL
               </p>
-              <h3 className="text-2xl font-semibold text-[#111827]">Add Staff Member</h3>
-              <p className="text-[14px] text-[#6B7280] mt-1">Complete the details below to continue.</p>
+              <h3 id="add-staff-title" className="text-2xl font-semibold text-[#111827]">
+                Add Staff Member
+              </h3>
+              <p className="text-[14px] text-[#6B7280] mt-1">
+                Complete the details below to continue.
+              </p>
             </div>
 
             <form onSubmit={handleAddStaff} className="px-6 py-5 space-y-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Full Name</label>
+                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                  Full Name
+                </label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Dilani Fernando"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF] transition-all"
+                  value={formData.full_name}
+                  onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Role</label>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Role
+                  </label>
                   <select
                     value={formData.role}
                     onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] transition-all"
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-white text-[#374151]"
                   >
                     <option value="Class Teacher">Class Teacher</option>
                     <option value="Teaching Assistant">Teaching Assistant</option>
@@ -361,35 +377,41 @@ export default function AdminStaffPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Assigned Class</label>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Assigned Class
+                  </label>
                   <input
                     type="text"
                     placeholder="e.g. Bright Beginners"
-                    value={formData.assignedClass}
-                    onChange={(e) => setFormData({ ...formData, assignedClass: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF] transition-all"
+                    value={formData.assigned_class}
+                    onChange={(e) => setFormData({ ...formData, assigned_class: e.target.value })}
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] placeholder:text-[#9CA3AF]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Contact Number</label>
+                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                  Contact Number
+                </label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. 077 234 5678"
                   value={formData.contact}
                   onChange={(e) => setFormData({ ...formData, contact: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF] transition-all"
+                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151] placeholder:text-[#9CA3AF]"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">Status</label>
+                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                  Status
+                </label>
                 <select
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value as StaffStatus })}
-                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] transition-all"
+                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-white text-[#374151]"
                 >
                   <option value="Active">Active</option>
                   <option value="On leave">On leave</option>
@@ -407,12 +429,81 @@ export default function AdminStaffPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
+                  disabled={isPending}
+                  className="px-5 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors disabled:opacity-60"
                 >
-                  Save changes
+                  {isPending ? 'Saving...' : 'Save staff member'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Staff Modal */}
+      {selectedMember && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#082F27]/60 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="manage-staff-title"
+            className="bg-white rounded-[16px] border border-[#D8E4DF] w-full max-w-md p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-[12px] font-medium text-[#6B7280]">{selectedMember.id}</p>
+                <h3 id="manage-staff-title" className="text-xl font-semibold text-[#111827]">
+                  {selectedMember.full_name}
+                </h3>
+                <p className="text-[13px] text-[#6B7280]">{selectedMember.role}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setSelectedMember(null)}
+                className="p-1.5 rounded-[12px] bg-[#F5F8F7] text-[#082F27]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-[14px] rounded-[12px] bg-[#F5F8F7] p-4 border border-[#D8E4DF]">
+              <div className="flex justify-between">
+                <span className="text-[#6B7280]">Assigned Class</span>
+                <span className="font-medium text-[#111827]">{selectedMember.assigned_class || '—'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#6B7280]">Contact</span>
+                <span className="font-medium text-[#111827]">{selectedMember.contact}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#6B7280]">Auth Linked</span>
+                <span className="font-medium text-[#111827]">
+                  {selectedMember.profile_id ? 'Linked' : 'Not linked'}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[12px] font-medium text-[#6B7280] mb-2">Update status</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(['Active', 'On leave', 'Inactive'] as StaffStatus[]).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleStatusChange(selectedMember.id, st)}
+                    className={`py-2 px-3 rounded-[10px] text-[13px] font-semibold border transition-colors ${
+                      selectedMember.status === st
+                        ? 'bg-[#187055] border-[#187055] text-white'
+                        : 'bg-white border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7]'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}

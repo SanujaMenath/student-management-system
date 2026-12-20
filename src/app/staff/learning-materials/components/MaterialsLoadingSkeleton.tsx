@@ -14,20 +14,20 @@ export function MaterialsLoadingSkeleton() {
       </div>
 
       {/* Filter Bar Skeleton */}
-      <div className="flex animate-pulse flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="h-10 w-full rounded-xl bg-slate-100 sm:w-72" />
+      <div className="flex animate-pulse flex-col gap-3 rounded-[16px] border border-[#D8E4DF] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="h-10 w-full rounded-[12px] bg-[#F5F8F7] sm:w-72" />
         <div className="flex gap-2">
-          <div className="h-10 w-28 rounded-xl bg-slate-100" />
-          <div className="h-10 w-28 rounded-xl bg-slate-100" />
+          <div className="h-10 w-28 rounded-[12px] bg-[#F5F8F7]" />
+          <div className="h-10 w-28 rounded-[12px] bg-[#F5F8F7]" />
         </div>
       </div>
 
       {/* Resource Cards Grid Skeleton */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {[1, 2, 3, 4, 5, 6].map((i) => (
           <div
             key={i}
-            className="flex animate-pulse flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+            className="flex animate-pulse flex-col justify-between rounded-[16px] border border-[#D8E4DF] bg-white p-5"
           >
             <div>
               <div className="flex items-center justify-between">
