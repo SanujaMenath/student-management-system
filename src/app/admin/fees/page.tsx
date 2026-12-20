@@ -2,6 +2,13 @@
 
 import { useState, useEffect, useMemo, useTransition } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  CreditCard,
+  History,
+  Layers,
   Receipt,
   Search,
   Clock,
@@ -18,6 +25,9 @@ export default function AdminFeesPage() {
   const [invoices, setInvoices] = useState<FeeInvoiceItem[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [successBanner, setSuccessBanner] = useState<string | null>(null);
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -40,21 +50,29 @@ export default function AdminFeesPage() {
     };
   }, []);
 
+  const metrics = useMemo(
+    () => summarizeInvoices(invoices, todayISO),
+    [invoices, todayISO]
+  );
+
   const filteredInvoices = useMemo(() => {
+    const q = search.toLowerCase().trim();
     return invoices.filter((inv) => {
-      const q = search.toLowerCase().trim();
-      const studentName = `${inv.student?.first_name || ''} ${inv.student?.last_name || ''}`.toLowerCase();
-      const admNum = (inv.student?.admission_number || '').toLowerCase();
-      const invNum = inv.invoice_number.toLowerCase();
+      const displayStatus = getInvoiceDisplayStatus(inv, todayISO);
 
       const matchesSearch =
         q === '' ||
-        studentName.includes(q) ||
-        admNum.includes(q) ||
-        invNum.includes(q);
+        inv.student_name.toLowerCase().includes(q) ||
+        inv.admission_number.toLowerCase().includes(q) ||
+        inv.invoice_number.toLowerCase().includes(q) ||
+        inv.class_name.toLowerCase().includes(q);
 
       const matchesStatus =
-        statusFilter === 'All' || inv.status.toLowerCase() === statusFilter.toLowerCase();
+        statusFilter === 'All' ||
+        (statusFilter === 'Paid' && displayStatus === 'paid') ||
+        (statusFilter === 'Overdue' && displayStatus === 'overdue') ||
+        (statusFilter === 'Unpaid' &&
+          (displayStatus === 'pending' || displayStatus === 'overdue'));
 
       return matchesSearch && matchesStatus;
     });
@@ -154,7 +172,7 @@ export default function AdminFeesPage() {
       )}
 
       {/* Metrics Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-[16px] border border-[#D8E4DF]">
           <div className="flex items-center justify-between text-[#6B7280] text-[12px] font-medium">
             <span>Collected Fees</span>
@@ -163,20 +181,23 @@ export default function AdminFeesPage() {
             </div>
           </div>
           <p className="text-2xl font-semibold text-[#111827] mt-2">
-            LKR {metrics.collected.toLocaleString()}
+            {formatLKR(metrics.collected)}
+          </p>
+          <p className="text-[12px] font-medium text-[#187055] mt-1">
+            {payments.length} settled invoice{payments.length === 1 ? '' : 's'}
           </p>
           <p className="text-[12px] font-medium text-[#187055] mt-1">Settled invoices</p>
         </div>
 
         <div className="bg-white p-5 rounded-[16px] border border-[#D8E4DF]">
           <div className="flex items-center justify-between text-[#6B7280] text-[12px] font-medium">
-            <span>Pending Outstandings</span>
+            <span>Unpaid Outstandings</span>
             <div className="w-9 h-9 rounded-[12px] bg-amber-50 text-amber-700 flex items-center justify-center">
               <Clock className="w-5 h-5" />
             </div>
           </div>
           <p className="text-2xl font-semibold text-[#111827] mt-2">
-            LKR {metrics.pending.toLocaleString()}
+            {formatLKR(metrics.pending)}
           </p>
           <p className="text-[12px] font-medium text-amber-600 mt-1">Awaiting payment</p>
         </div>
@@ -431,3 +452,4 @@ export default function AdminFeesPage() {
     </div>
   );
 }
+
