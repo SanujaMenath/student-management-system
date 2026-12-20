@@ -2,18 +2,11 @@
 
 import { useState, useEffect, useMemo, useTransition } from 'react';
 import {
-  AlertCircle,
   CheckCircle2,
   ChevronDown,
   Clock,
-  CreditCard,
-  History,
-  Layers,
   Receipt,
   Search,
-  Clock,
-  CheckCircle2,
-  ChevronDown,
   Plus,
   X,
 } from 'lucide-react';
@@ -21,12 +14,14 @@ import { getInvoices, processPortalPayment, type FeeInvoiceItem } from '@/action
 import { createFeeInvoice } from '@/actions/fees';
 import { getStudents, type StudentRecord } from '@/actions/students';
 
+function formatLKR(amount: number) {
+  return `LKR ${Number(amount || 0).toLocaleString()}`;
+}
+
 export default function AdminFeesPage() {
   const [invoices, setInvoices] = useState<FeeInvoiceItem[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -50,43 +45,47 @@ export default function AdminFeesPage() {
     };
   }, []);
 
-  const metrics = useMemo(
-    () => summarizeInvoices(invoices, todayISO),
-    [invoices, todayISO]
-  );
+  const metrics = useMemo(() => {
+    let collected = 0;
+    let pending = 0;
+    let paidCount = 0;
+
+    invoices.forEach((inv) => {
+      if (inv.status === 'paid') {
+        collected += Number(inv.amount_paid || 0);
+        paidCount += 1;
+      } else if (inv.status === 'pending') {
+        pending += Number(inv.amount || 0);
+      }
+    });
+
+    return { collected, pending, paidCount };
+  }, [invoices]);
 
   const filteredInvoices = useMemo(() => {
     const q = search.toLowerCase().trim();
+
     return invoices.filter((inv) => {
-      const displayStatus = getInvoiceDisplayStatus(inv, todayISO);
+      const fullName = `${inv.student?.first_name ?? ''} ${inv.student?.last_name ?? ''}`.toLowerCase();
+      const admissionNo = (inv.student?.admission_number ?? '').toLowerCase();
+      const invoiceNo = (inv.invoice_number ?? '').toLowerCase();
+      const className = (inv.student?.classes?.name ?? '').toLowerCase();
 
       const matchesSearch =
         q === '' ||
-        inv.student_name.toLowerCase().includes(q) ||
-        inv.admission_number.toLowerCase().includes(q) ||
-        inv.invoice_number.toLowerCase().includes(q) ||
-        inv.class_name.toLowerCase().includes(q);
+        fullName.includes(q) ||
+        admissionNo.includes(q) ||
+        invoiceNo.includes(q) ||
+        className.includes(q);
 
       const matchesStatus =
         statusFilter === 'All' ||
-        (statusFilter === 'Paid' && displayStatus === 'paid') ||
-        (statusFilter === 'Overdue' && displayStatus === 'overdue') ||
-        (statusFilter === 'Unpaid' &&
-          (displayStatus === 'pending' || displayStatus === 'overdue'));
+        (statusFilter === 'Paid' && inv.status === 'paid') ||
+        (statusFilter === 'Pending' && inv.status === 'pending');
 
       return matchesSearch && matchesStatus;
     });
   }, [invoices, search, statusFilter]);
-
-  const metrics = useMemo(() => {
-    let collected = 0;
-    let pending = 0;
-    invoices.forEach((i) => {
-      if (i.status === 'paid') collected += Number(i.amount_paid);
-      if (i.status === 'pending') pending += Number(i.amount);
-    });
-    return { collected, pending };
-  }, [invoices]);
 
   const handleCreateInvoice = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -166,13 +165,16 @@ export default function AdminFeesPage() {
       </div>
 
       {errorMsg && (
-        <div role="alert" className="p-3 rounded-[12px] bg-red-50 border border-red-200 text-red-700 text-[13px] font-medium">
+        <div
+          role="alert"
+          className="p-3 rounded-[12px] bg-red-50 border border-red-200 text-red-700 text-[13px] font-medium"
+        >
           {errorMsg}
         </div>
       )}
 
       {/* Metrics Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-[16px] border border-[#D8E4DF]">
           <div className="flex items-center justify-between text-[#6B7280] text-[12px] font-medium">
             <span>Collected Fees</span>
@@ -184,9 +186,8 @@ export default function AdminFeesPage() {
             {formatLKR(metrics.collected)}
           </p>
           <p className="text-[12px] font-medium text-[#187055] mt-1">
-            {payments.length} settled invoice{payments.length === 1 ? '' : 's'}
+            {metrics.paidCount} settled invoice{metrics.paidCount === 1 ? '' : 's'}
           </p>
-          <p className="text-[12px] font-medium text-[#187055] mt-1">Settled invoices</p>
         </div>
 
         <div className="bg-white p-5 rounded-[16px] border border-[#D8E4DF]">
@@ -292,7 +293,7 @@ export default function AdminFeesPage() {
                       {inv.term} · {inv.billing_month}
                     </td>
                     <td className="py-4 px-5 font-semibold text-[#111827]">
-                      LKR {Number(inv.amount).toLocaleString()}
+                      {formatLKR(Number(inv.amount))}
                     </td>
                     <td className="py-4 px-5 text-[#6B7280]">
                       {inv.due_date}
@@ -452,4 +453,3 @@ export default function AdminFeesPage() {
     </div>
   );
 }
-
