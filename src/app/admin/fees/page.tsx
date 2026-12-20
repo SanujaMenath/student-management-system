@@ -1,79 +1,177 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useTransition } from 'react';
 import {
+  CheckCircle2,
+  ChevronDown,
+  Clock,
   Receipt,
   Search,
-  Filter,
-  DollarSign,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  ChevronDown,
+  Plus,
+  X,
 } from 'lucide-react';
-import { getInvoices, FeeInvoiceItem } from '@/actions/payments';
+import { getInvoices, processPortalPayment, type FeeInvoiceItem } from '@/actions/payments';
+import { createFeeInvoice } from '@/actions/fees';
+import { getStudents, type StudentRecord } from '@/actions/students';
+
+function formatLKR(amount: number) {
+  return `LKR ${Number(amount || 0).toLocaleString()}`;
+}
 
 export default function AdminFeesPage() {
   const [invoices, setInvoices] = useState<FeeInvoiceItem[]>([]);
+  const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      const data = await getInvoices();
-      setInvoices(data);
-      setLoading(false);
-    }
-    load();
+    let active = true;
+    Promise.all([getInvoices(), getStudents()])
+      .then(([invData, stuData]) => {
+        if (!active) return;
+        setInvoices(invData);
+        setStudents(stuData);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
+  const metrics = useMemo(() => {
+    let collected = 0;
+    let pending = 0;
+    let paidCount = 0;
+
+    invoices.forEach((inv) => {
+      if (inv.status === 'paid') {
+        collected += Number(inv.amount_paid || 0);
+        paidCount += 1;
+      } else if (inv.status === 'pending') {
+        pending += Number(inv.amount || 0);
+      }
+    });
+
+    return { collected, pending, paidCount };
+  }, [invoices]);
+
   const filteredInvoices = useMemo(() => {
+    const q = search.toLowerCase().trim();
+
     return invoices.filter((inv) => {
-      const q = search.toLowerCase().trim();
-      const studentName = `${inv.student?.first_name || ''} ${inv.student?.last_name || ''}`.toLowerCase();
-      const admNum = (inv.student?.admission_number || '').toLowerCase();
-      const invNum = inv.invoice_number.toLowerCase();
+      const fullName = `${inv.student?.first_name ?? ''} ${inv.student?.last_name ?? ''}`.toLowerCase();
+      const admissionNo = (inv.student?.admission_number ?? '').toLowerCase();
+      const invoiceNo = (inv.invoice_number ?? '').toLowerCase();
+      const className = (inv.student?.classes?.name ?? '').toLowerCase();
 
       const matchesSearch =
         q === '' ||
-        studentName.includes(q) ||
-        admNum.includes(q) ||
-        invNum.includes(q);
+        fullName.includes(q) ||
+        admissionNo.includes(q) ||
+        invoiceNo.includes(q) ||
+        className.includes(q);
 
       const matchesStatus =
-        statusFilter === 'All' || inv.status.toLowerCase() === statusFilter.toLowerCase();
+        statusFilter === 'All' ||
+        (statusFilter === 'Paid' && inv.status === 'paid') ||
+        (statusFilter === 'Pending' && inv.status === 'pending');
 
       return matchesSearch && matchesStatus;
     });
   }, [invoices, search, statusFilter]);
 
-  // Aggregate Metrics
-  const metrics = useMemo(() => {
-    let collected = 0;
-    let pending = 0;
-    invoices.forEach((i) => {
-      if (i.status === 'paid') collected += Number(i.amount_paid);
-      if (i.status === 'pending') pending += Number(i.amount);
+  const handleCreateInvoice = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const fd = new FormData(e.currentTarget);
+
+    startTransition(async () => {
+      const res = await createFeeInvoice(fd);
+      if (res?.error) {
+        setErrorMsg(res.error);
+        return;
+      }
+      if (res?.invoice) {
+        setInvoices((prev) => [res.invoice as unknown as FeeInvoiceItem, ...prev]);
+      }
+      setIsCreateOpen(false);
     });
-    return { collected, pending };
-  }, [invoices]);
+  };
+
+  const handleMarkSettled = (inv: FeeInvoiceItem) => {
+    setErrorMsg(null);
+    startTransition(async () => {
+      const ref = `ADM-${Date.now().toString().slice(-6)}`;
+      const res = await processPortalPayment({
+        invoiceId: inv.id,
+        amount: Number(inv.amount),
+        paymentMethod: 'cash',
+        referenceNo: ref,
+      });
+      if (res?.error) {
+        setErrorMsg(res.error);
+        return;
+      }
+      setInvoices((prev) =>
+        prev.map((item) =>
+          item.id === inv.id
+            ? {
+                ...item,
+                status: 'paid',
+                amount_paid: inv.amount,
+                payment_method: 'cash',
+                reference_no: ref,
+              }
+            : item
+        )
+      );
+    });
+  };
 
   return (
     <div className="space-y-6 font-sans text-[#374151]">
       {/* Header */}
-      <div>
-        <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">
-          ADMINISTRATOR CONSOLE
-        </p>
-        <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight mt-1">
-          Fees & Billing Management
-        </h2>
-        <p className="text-[14px] text-[#6B7280] mt-1">
-          Monitor tuition settlements, outstanding balances, and transaction logs.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">
+            ADMINISTRATOR CONSOLE
+          </p>
+          <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight mt-1">
+            Fees & Billing Management
+          </h2>
+          <p className="text-[14px] text-[#6B7280] mt-1">
+            Monitor tuition settlements, create invoices, and reconcile payments.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setErrorMsg(null);
+            setIsCreateOpen(true);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          Create invoice
+        </button>
       </div>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="p-3 rounded-[12px] bg-red-50 border border-red-200 text-red-700 text-[13px] font-medium"
+        >
+          {errorMsg}
+        </div>
+      )}
 
       {/* Metrics Banner */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -85,22 +183,24 @@ export default function AdminFeesPage() {
             </div>
           </div>
           <p className="text-2xl font-semibold text-[#111827] mt-2">
-            LKR {metrics.collected.toLocaleString()}
+            {formatLKR(metrics.collected)}
           </p>
-          <p className="text-[12px] font-medium text-[#187055] mt-1">Directly cleared through portal</p>
+          <p className="text-[12px] font-medium text-[#187055] mt-1">
+            {metrics.paidCount} settled invoice{metrics.paidCount === 1 ? '' : 's'}
+          </p>
         </div>
 
         <div className="bg-white p-5 rounded-[16px] border border-[#D8E4DF]">
           <div className="flex items-center justify-between text-[#6B7280] text-[12px] font-medium">
-            <span>Pending Outstandings</span>
+            <span>Unpaid Outstandings</span>
             <div className="w-9 h-9 rounded-[12px] bg-amber-50 text-amber-700 flex items-center justify-center">
               <Clock className="w-5 h-5" />
             </div>
           </div>
           <p className="text-2xl font-semibold text-[#111827] mt-2">
-            LKR {metrics.pending.toLocaleString()}
+            {formatLKR(metrics.pending)}
           </p>
-          <p className="text-[12px] font-medium text-amber-600 mt-1">Awaiting parent action</p>
+          <p className="text-[12px] font-medium text-amber-600 mt-1">Awaiting payment</p>
         </div>
 
         <div className="bg-white p-5 rounded-[16px] border border-[#D8E4DF]">
@@ -113,7 +213,7 @@ export default function AdminFeesPage() {
           <p className="text-2xl font-semibold text-[#111827] mt-2">
             {invoices.length}
           </p>
-          <p className="text-[12px] font-medium text-[#6B7280] mt-1">Term 3 cycle</p>
+          <p className="text-[12px] font-medium text-[#6B7280] mt-1">All recorded terms</p>
         </div>
       </div>
 
@@ -128,12 +228,14 @@ export default function AdminFeesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by invoice number, student name, admission ID..."
+              aria-label="Search invoices"
               className="w-full pl-11 pr-4 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-[#F5F8F7] text-[#374151] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
             />
           </div>
 
           <div className="relative w-full sm:w-auto">
             <select
+              aria-label="Filter by invoice status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="appearance-none w-full sm:w-auto pl-4 pr-9 py-2.5 text-[14px] font-semibold rounded-[12px] border border-[#B8D3C8] bg-white text-[#082F27] hover:bg-[#F5F8F7] transition-colors focus:outline-none"
@@ -157,7 +259,7 @@ export default function AdminFeesPage() {
                 <th className="py-3 px-5">AMOUNT</th>
                 <th className="py-3 px-5">DUE DATE</th>
                 <th className="py-3 px-5">STATUS</th>
-                <th className="py-3 px-5 text-right">REFERENCE</th>
+                <th className="py-3 px-5 text-right">ACTIONS</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB]">
@@ -191,7 +293,7 @@ export default function AdminFeesPage() {
                       {inv.term} · {inv.billing_month}
                     </td>
                     <td className="py-4 px-5 font-semibold text-[#111827]">
-                      LKR {Number(inv.amount).toLocaleString()}
+                      {formatLKR(Number(inv.amount))}
                     </td>
                     <td className="py-4 px-5 text-[#6B7280]">
                       {inv.due_date}
@@ -208,7 +310,18 @@ export default function AdminFeesPage() {
                       </span>
                     </td>
                     <td className="py-4 px-5 text-right text-[#6B7280] text-[12px] font-medium">
-                      {inv.reference_no || '—'}
+                      {inv.status === 'pending' ? (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => handleMarkSettled(inv)}
+                          className="px-3 py-1.5 rounded-[10px] border border-[#B8D3C8] bg-white text-[#082F27] hover:bg-[#F5F8F7] text-[12px] font-semibold"
+                        >
+                          Record cash payment
+                        </button>
+                      ) : (
+                        <span>{inv.reference_no || 'Settled'}</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -217,6 +330,126 @@ export default function AdminFeesPage() {
           </table>
         </div>
       </div>
+
+      {/* Create Invoice Modal */}
+      {isCreateOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#082F27]/60 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-invoice-title"
+            className="bg-white rounded-[16px] border border-[#D8E4DF] w-full max-w-md p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 id="create-invoice-title" className="text-xl font-semibold text-[#111827]">
+                Create Fee Invoice
+              </h3>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setIsCreateOpen(false)}
+                className="p-1.5 rounded-[12px] bg-[#F5F8F7] text-[#082F27]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateInvoice} className="space-y-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                  Student *
+                </label>
+                <select
+                  name="student_id"
+                  required
+                  className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-white"
+                >
+                  <option value="">Select student</option>
+                  {students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.first_name} {s.last_name} ({s.admission_number})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Term *
+                  </label>
+                  <select
+                    name="term"
+                    required
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-white"
+                  >
+                    <option value="Term 1">Term 1</option>
+                    <option value="Term 2">Term 2</option>
+                    <option value="Term 3">Term 3</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Billing Month *
+                  </label>
+                  <input
+                    type="text"
+                    name="billing_month"
+                    required
+                    placeholder="e.g. April 2026"
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Amount (LKR) *
+                  </label>
+                  <input
+                    type="number"
+                    name="amount"
+                    min="1"
+                    step="0.01"
+                    required
+                    placeholder="15000"
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Due Date *
+                  </label>
+                  <input
+                    type="date"
+                    name="due_date"
+                    required
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E5E7EB]">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateOpen(false)}
+                  className="px-4 py-2 rounded-[12px] border border-[#B8D3C8] bg-white text-[14px] font-semibold text-[#082F27]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="px-4 py-2 rounded-[12px] bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold disabled:opacity-60"
+                >
+                  {isPending ? 'Creating...' : 'Create invoice'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

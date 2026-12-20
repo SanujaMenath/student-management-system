@@ -2,6 +2,8 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { requireAdminContext } from '@/lib/auth/guards';
+import { isValidUuid } from '@/lib/supabase/filter-utils';
 
 export interface FeeInvoiceItem {
   id: string;
@@ -27,7 +29,11 @@ export interface FeeInvoiceItem {
 
 // Fetch Invoices for Admin Table
 export async function getInvoices(statusFilter?: string) {
-  const supabase = await createClient();
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return [];
+  }
+  const { supabase } = auth;
 
   let query = supabase
     .from('fee_invoices')
@@ -68,10 +74,40 @@ export async function getInvoices(statusFilter?: string) {
   return (data as unknown as FeeInvoiceItem[]) ?? [];
 }
 
+export interface InvoiceLookupStudent {
+  id: string;
+  admission_number: string;
+  first_name: string;
+  last_name: string;
+  classes?: { name: string } | null;
+}
+
+export interface InvoiceLookupInvoice {
+  id: string;
+  invoice_number: string;
+  term: string;
+  billing_month: string;
+  amount: number;
+  due_date: string;
+  status: string;
+}
+
+export interface InvoiceLookupResponse {
+  student?: InvoiceLookupStudent;
+  invoice?: InvoiceLookupInvoice;
+  error?: string;
+}
+
 // Lookup Pending Invoice by Admission Number (Public Payment Portal)
-export async function lookupStudentInvoice(admissionNumber: string) {
-  const supabase = await createClient();
+export async function lookupStudentInvoice(
+  admissionNumber: string
+): Promise<InvoiceLookupResponse> {
   const cleanIndex = admissionNumber.trim().toUpperCase();
+  if (!cleanIndex || cleanIndex.length > 32) {
+    return { error: 'Please enter a valid admission number.' };
+  }
+
+  const supabase = await createClient();
 
   const { data, error } = await supabase.rpc('get_student_invoice_lookup', {
     p_admission_number: cleanIndex,
@@ -91,29 +127,53 @@ export async function lookupStudentInvoice(admissionNumber: string) {
   };
 }
 
-// Process Public Payment Submission 
+// Record Manual / Admin-Verified Payment Settlement
 export async function processPortalPayment(params: {
   invoiceId: string;
   amount: number;
-  paymentMethod: 'card' | 'online_gateway' | 'bank_transfer';
+  paymentMethod: 'card' | 'online_gateway' | 'bank_transfer' | 'cash';
   referenceNo: string;
 }) {
-  const supabase = await createClient();
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { error: auth.error };
+  }
 
-  const { error } = await supabase
+  if (!isValidUuid(params.invoiceId)) {
+    return { error: 'Invalid invoice identifier.' };
+  }
+
+  if (!Number.isFinite(params.amount) || params.amount <= 0) {
+    return { error: 'Payment amount must be greater than zero.' };
+  }
+
+  const referenceNo = params.referenceNo.trim();
+  if (!referenceNo) {
+    return { error: 'Payment reference number is required.' };
+  }
+
+  const { supabase } = auth;
+
+  const { data: updated, error } = await supabase
     .from('fee_invoices')
     .update({
       status: 'paid',
       amount_paid: params.amount,
       payment_method: params.paymentMethod,
-      reference_no: params.referenceNo,
+      reference_no: referenceNo,
       paid_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
-    .eq('id', params.invoiceId);
+    .eq('id', params.invoiceId)
+    .eq('status', 'pending')
+    .select('id');
 
   if (error) {
     return { error: error.message };
+  }
+
+  if (!updated || updated.length === 0) {
+    return { error: 'Invoice not found or already settled.' };
   }
 
   revalidatePath('/admin/fees');

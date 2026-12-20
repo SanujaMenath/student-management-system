@@ -94,3 +94,19 @@ CREATE POLICY "Parents view own children"
   ON public.students FOR SELECT
   TO authenticated
   USING (parent_id = auth.uid());
+
+-- Attach fee_payments.student_id foreign key safely after students table exists
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'fee_payments'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'fee_payments_student_id_fkey'
+  ) THEN
+    ALTER TABLE public.fee_payments
+      ADD CONSTRAINT fee_payments_student_id_fkey
+      FOREIGN KEY (student_id) REFERENCES public.students(id) ON DELETE SET NULL;
+  END IF;
+END$$;
