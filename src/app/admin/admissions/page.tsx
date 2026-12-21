@@ -1,8 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
-import { CalendarClock, CheckCircle2, ClipboardList, Phone, Mail, Search, XCircle, X } from 'lucide-react';
-import { getAdmissions, updateAdmissionStatus, type AdmissionRecord, type AdmissionStatus } from '@/actions/admissions';
+import { CalendarClock, CheckCircle2, ClipboardList, Phone, Mail, Plus, Search, XCircle, X } from 'lucide-react';
+import {
+  getAdmissions,
+  submitAdmission,
+  updateAdmissionStatus,
+  type AdmissionRecord,
+  type AdmissionStatus,
+} from '@/actions/admissions';
 
 type Status = AdmissionStatus;
 
@@ -17,6 +23,9 @@ const filters: ('All' | Status)[] = ['All', 'Pending Review', 'Interview Schedul
 
 const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
+const inputClass =
+  'w-full rounded-[12px] border border-[#D8E4DF] px-3.5 py-2.5 text-[14px] text-[#374151] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]';
+
 export default function AdminAdmissionsPage() {
   const [applications, setApplications] = useState<AdmissionRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,7 +33,18 @@ export default function AdminAdmissionsPage() {
   const [filter, setFilter] = useState<'All' | Status>('All');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const todayIso = new Date().toISOString().split('T')[0];
+
+  const load = async () => {
+    const rows = await getAdmissions();
+    setApplications(rows);
+    setLoading(false);
+  };
 
   useEffect(() => {
     getAdmissions().then((rows) => {
@@ -66,15 +86,55 @@ export default function AdminAdmissionsPage() {
     });
   };
 
+  const openAdd = () => {
+    setFormError(null);
+    setSuccessMessage(null);
+    setShowAddModal(true);
+  };
+
+  const handleAddSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setFormError(null);
+    const fd = new FormData(e.currentTarget);
+    startTransition(async () => {
+      const res = await submitAdmission(fd);
+      if (res?.error) {
+        setFormError(res.error);
+        return;
+      }
+      setShowAddModal(false);
+      setSuccessMessage('Application added successfully.');
+      await load();
+    });
+  };
+
   return (
     <div className="space-y-6 font-sans text-[#374151]">
       {/* Heading */}
-      <div>
-        <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight">Admissions</h2>
-        <p className="mt-1 text-[14px] text-[#6B7280]">Review applications and move them through the admission process.</p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-3xl font-semibold text-[#082F27] tracking-tight">Admissions</h2>
+          <p className="mt-1 text-[14px] text-[#6B7280]">Review applications and move them through the admission process.</p>
+        </div>
+        <button
+          type="button"
+          onClick={openAdd}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
+        >
+          <Plus className="h-4 w-4" />
+          Add application
+        </button>
       </div>
 
       {error && <div className="rounded-[12px] border border-red-200 bg-red-50 p-3 text-[12px] font-medium text-red-600">{error}</div>}
+      {successMessage && (
+        <div className="flex items-center justify-between rounded-[12px] border border-emerald-200 bg-emerald-50 p-3 text-[12px] font-medium text-emerald-700">
+          <span>{successMessage}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setSuccessMessage(null)}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -149,7 +209,7 @@ export default function AdminAdmissionsPage() {
             ) : visible.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-5 py-10 text-center text-[#6B7280]">
-                  No applications found.
+                  {applications.length === 0 ? 'No applications yet. Click "Add application" to create one.' : 'No applications found.'}
                 </td>
               </tr>
             ) : (
@@ -183,6 +243,84 @@ export default function AdminAdmissionsPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Add application modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#082F27]/60 backdrop-blur-sm p-4">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[16px] border border-[#D8E4DF] bg-white p-6 shadow-xl sm:p-8">
+            <div className="mb-5 flex items-center justify-between">
+              <h3 className="text-2xl font-semibold text-[#111827]">Add application</h3>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setShowAddModal(false)}
+                className="rounded-[12px] p-2 bg-[#F5F8F7] text-[#082F27] hover:bg-[#E8F0EC] transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddSubmit} className="space-y-4">
+              <p className="text-[12px] font-semibold uppercase tracking-wider text-[#6B7280]">Child</p>
+
+              <div>
+                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]">Child&apos;s full name *</label>
+                <input name="child_name" required placeholder="e.g. Amaya Perera" className={inputClass} />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#374151]">Date of birth *</label>
+                  <input type="date" name="date_of_birth" required max={todayIso} className={inputClass} />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#374151]">Program *</label>
+                  <input name="program" required placeholder="e.g. Nursery (3 – 4 yrs)" className={inputClass} />
+                </div>
+              </div>
+
+              <p className="pt-2 text-[12px] font-semibold uppercase tracking-wider text-[#6B7280]">Parent / guardian</p>
+
+              <div>
+                <label className="mb-1.5 block text-[12px] font-medium text-[#374151]">Parent&apos;s full name *</label>
+                <input name="parent_name" required placeholder="e.g. Nimal Perera" className={inputClass} />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#374151]">Phone *</label>
+                  <input type="tel" name="parent_phone" required placeholder="e.g. 0771234567" className={inputClass} />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-[#374151]">Email</label>
+                  <input type="email" name="parent_email" placeholder="optional" className={inputClass} />
+                </div>
+              </div>
+
+              {formError && (
+                <p className="rounded-[12px] border border-red-200 bg-red-50 p-3 text-[12px] font-medium text-red-600">{formError}</p>
+              )}
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="flex-1 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] py-2.5 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="flex-1 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] py-2.5 transition-colors disabled:opacity-60"
+                >
+                  {isPending ? 'Saving...' : 'Save application'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Detail panel */}
       {selected && (
