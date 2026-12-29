@@ -29,12 +29,18 @@ export default function GalleryGrid({
     useState<PublicGalleryAlbum[]>(initialAlbums);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const selected = albums.find(album => album.id === selectedId);
+
+  const previewPhoto =
+  previewIndex === null
+    ? null
+    : selected?.photos[previewIndex] ?? null;
 
   useEffect(() => {
     if (selected && dialogRef.current && !dialogRef.current.open) {
@@ -60,6 +66,7 @@ export default function GalleryGrid({
         return;
       }
 
+      setPreviewIndex(null);
       setSelectedId(id);
     } catch (err) {
       setError(
@@ -198,26 +205,57 @@ export default function GalleryGrid({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {selected.photos.map(photo => (
-              <figure
-                key={photo.id}
-                className="overflow-hidden rounded-xl border border-[#D8E4DF]"
-              >
-                <img
-                  src={photo.url}
-                  alt={photo.caption || selected.title}
-                  className="aspect-[4/3] w-full object-cover"
-                />
+          {previewPhoto ? (
+  <div className="space-y-4">
+    <button
+      type="button"
+      className="text-sm font-semibold text-[#187055] hover:underline"
+      onClick={() => setPreviewIndex(null)}
+    >
+      ← Back to photos
+    </button>
 
-                {photo.caption && (
-                  <figcaption className="p-3 text-sm text-gray-600">
-                    {photo.caption}
-                  </figcaption>
-                )}
-              </figure>
-            ))}
-          </div>
+    <img
+      src={previewPhoto.url}
+      alt={previewPhoto.caption || selected.title}
+      className="max-h-[65vh] w-full rounded-xl bg-[#F5F8F7] object-contain"
+    />
+
+    {previewPhoto.caption && (
+      <p className="text-center text-sm text-gray-600">
+        {previewPhoto.caption}
+      </p>
+    )}
+  </div>
+) : (
+  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {selected.photos.map((photo, index) => (
+      <figure
+        key={photo.id}
+        className="overflow-hidden rounded-xl border border-[#D8E4DF]"
+      >
+        <button
+          type="button"
+          className="block w-full cursor-zoom-in"
+          aria-label={`View photo ${index + 1}`}
+          onClick={() => setPreviewIndex(index)}
+        >
+          <img
+            src={photo.url}
+            alt={photo.caption || selected.title}
+            className="aspect-[4/3] w-full object-cover"
+          />
+        </button>
+
+        {photo.caption && (
+          <figcaption className="p-3 text-sm text-gray-600">
+            {photo.caption}
+          </figcaption>
+        )}
+            </figure>
+    ))}
+  </div>
+)}
         </dialog>
       )}
     </div>
