@@ -221,6 +221,43 @@ export default function GalleryGrid({
       className="max-h-[65vh] w-full rounded-xl bg-[#F5F8F7] object-contain"
     />
 
+    <div className="flex items-center justify-between gap-3">
+  <button
+    type="button"
+    disabled={previewIndex === null || previewIndex === 0}
+    className="rounded-xl bg-[#187055] px-4 py-2 text-sm font-medium text-white hover:bg-[#082F27] disabled:opacity-40"
+    onClick={() =>
+      setPreviewIndex(current =>
+        current === null ? null : Math.max(0, current - 1)
+      )
+    }
+  >
+    ← Previous
+  </button>
+
+  <span className="text-sm font-medium text-gray-500">
+    {(previewIndex ?? 0) + 1} / {selected.photos.length}
+  </span>
+
+  <button
+    type="button"
+    disabled={
+      previewIndex === null ||
+      previewIndex >= selected.photos.length - 1
+    }
+    className="rounded-xl bg-[#187055] px-4 py-2 text-sm font-medium text-white hover:bg-[#082F27] disabled:opacity-40"
+    onClick={() =>
+      setPreviewIndex(current =>
+        current === null
+          ? null
+          : Math.min(selected.photos.length - 1, current + 1)
+      )
+    }
+  >
+    Next →
+  </button>
+</div>
+
     {previewPhoto.caption && (
       <p className="text-center text-sm text-gray-600">
         {previewPhoto.caption}
