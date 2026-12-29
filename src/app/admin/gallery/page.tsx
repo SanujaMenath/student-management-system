@@ -68,6 +68,11 @@ export default function AdminGalleryPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  const [uploadProgress, setUploadProgress] = useState<{
+  completed: number;
+  total: number;
+  } | null>(null);
+
   const albumDialog = useRef<HTMLDialogElement>(null);
   const photoDialog = useRef<HTMLDialogElement>(null);
   const detailsRef = useRef<HTMLElement>(null);
@@ -153,28 +158,39 @@ export default function AdminGalleryPage() {
     }
   }
 
-  async function uploadPhotos(files: File[]) {
-    if (!selected || files.length === 0) return;
+   async function uploadPhotos(files: File[]) {
+  if (!selected || files.length === 0) return;
 
-    const albumId = selected.id;
+  const albumId = selected.id;
+  let completed = 0;
 
-    setShowDetails(true);
+  setShowDetails(true);
+  setUploadProgress({
+    completed: 0,
+    total: files.length,
+  });
 
-    await run(async () => {
-      for (const file of files) {
-        if (!['image/jpeg', 'image/png'].includes(file.type)) {
-          throw new Error('Only JPG and PNG images are allowed.');
-        }
-
-        if (file.size > 10 * 1024 * 1024) {
-          throw new Error('Each image must be smaller than 10 MB.');
-        }
+  await run(async () => {
+    for (const file of files) {
+      if (file.size === 0) {
+        throw new Error(`${file.name} is empty.`);
       }
 
-      const supabase = createClient();
+      if (!['image/jpeg', 'image/png'].includes(file.type)) {
+        throw new Error('Only JPG and PNG images are allowed.');
+      }
 
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error('Each image must be smaller than 10 MB.');
+      }
+    }
+
+    const supabase = createClient();
+
+    try {
       for (const file of files) {
-        const extension = file.type === 'image/png' ? 'png' : 'jpg';
+        const extension =
+          file.type === 'image/png' ? 'png' : 'jpg';
 
         const path =
           `${albumId}/${crypto.randomUUID()}.${extension}`;
@@ -203,9 +219,25 @@ export default function AdminGalleryPage() {
             }`
           );
         }
+
+        completed++;
+
+        setUploadProgress({
+          completed,
+          total: files.length,
+        });
       }
-    }, 'Photos uploaded successfully.');
-  }
+    } catch (err) {
+      throw new Error(
+        `${completed} of ${files.length} photos uploaded. ${
+          err instanceof Error ? err.message : 'Upload failed.'
+        }`
+      );
+    }
+  }, 'Photos uploaded successfully.');
+
+  setUploadProgress(null);
+}
 
   return (
     <div className="space-y-6 font-sans text-[#374151]">
