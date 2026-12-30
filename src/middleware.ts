@@ -31,6 +31,16 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
 
+  // Password recovery routes must remain publicly accessible (Supabase recovery
+  // sessions are established via /auth/callback before resetting the password).
+  if (
+    path === '/auth/forgot-password' ||
+    path === '/auth/reset-password' ||
+    path === '/auth/callback'
+  ) {
+    return response;
+  }
+
   // Allow public website and auth assets without restriction
   if (path.startsWith('/auth') || path.startsWith('/(public)') || path === '/') {
     return response;
@@ -67,5 +77,13 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/staff/:path*', '/parent/:path*', '/api/protected/:path*'],
+  matcher: [
+    '/admin/:path*',
+    '/staff/:path*',
+    '/parent/:path*',
+    '/api/protected/:path*',
+    '/auth/forgot-password',
+    '/auth/reset-password',
+    '/auth/callback',
+  ],
 };
