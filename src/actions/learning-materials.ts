@@ -2,7 +2,6 @@
 
 import { revalidatePath } from 'next/cache';
 import { getAuthenticatedStaffContext as getStaffContext } from '@/lib/auth/guards';
-import { escapePostgrestFilterPattern } from '@/lib/supabase/filter-utils';
 import { createClient } from '@/lib/supabase/server';
 import {
   escapePostgrestFilterPattern,

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -22,10 +23,24 @@ export function AuthCardShell({
         <div className="absolute -bottom-48 -right-48 w-[500px] h-[500px] rounded-full border-[50px] border-white/[0.02] pointer-events-none" />
 
         <div className="z-10">
-          <h1 className="text-xl font-bold tracking-wider uppercase">Handahamy</h1>
-          <p className="text-[10px] tracking-widest text-emerald-200 uppercase font-medium">
-            Educational Institute
-          </p>
+          <div className="flex items-center gap-3">
+            <div className="shrink-0 rounded-lg bg-white p-1">
+              <Image
+                src="/Handahamy Educational Institute Logo.png"
+                alt="Handahamy Educational Institute"
+                width={48}
+                height={48}
+                priority
+                className="h-12 w-12 object-contain"
+              />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-wider uppercase">Handahamy</h1>
+              <p className="text-[10px] tracking-widest text-emerald-200 uppercase font-medium">
+                Educational Institute
+              </p>
+            </div>
+          </div>
         </div>
 
         <div className="my-16 lg:my-0 max-w-lg z-10">

@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Lock,
   ShieldCheck,
@@ -72,12 +73,26 @@ export default function LoginPage() {
 
         {/* Brand Header */}
         <div className="z-10">
-          <h1 className="text-xl font-bold tracking-wider uppercase">
-            Handahamy
-          </h1>
-          <p className="text-[10px] tracking-widest text-emerald-200 uppercase font-medium">
-            Educational Institute
-          </p>
+          <div className="flex items-center gap-3">
+            <div className="shrink-0 rounded-lg bg-white p-1">
+              <Image
+                src="/Handahamy Educational Institute Logo.png"
+                alt="Handahamy Educational Institute"
+                width={48}
+                height={48}
+                priority
+                className="h-12 w-12 object-contain"
+              />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-wider uppercase">
+                Handahamy
+              </h1>
+              <p className="text-[10px] tracking-widest text-emerald-200 uppercase font-medium">
+                Educational Institute
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* Hero Message */}
