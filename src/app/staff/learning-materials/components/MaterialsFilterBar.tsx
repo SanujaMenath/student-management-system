@@ -32,7 +32,7 @@ export function MaterialsFilterBar({
   fileTypeCounts,
 }: MaterialsFilterBarProps) {
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+    <div className="space-y-3 rounded-[16px] border border-[#D8E4DF] bg-white p-5">
       {/* Search and Subject Row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* Search Input */}

@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS public.admissions (
 
 CREATE TABLE IF NOT EXISTS public.fee_payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID REFERENCES public.students(id) ON DELETE SET NULL,
+  student_id UUID,
   amount NUMERIC(10, 2) NOT NULL,
   status TEXT NOT NULL DEFAULT 'paid', -- 'paid', 'pending', 'overdue'
   billing_month TEXT NOT NULL,         -- e.g., 'March 2025'
@@ -35,14 +35,20 @@ ALTER TABLE public.admissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fee_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Admin full access to admissions" ON public.admissions;
 CREATE POLICY "Admin full access to admissions" ON public.admissions
   FOR ALL TO authenticated
-  USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('admin', 'staff'));
+  USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'admin')
+  WITH CHECK ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'admin');
 
+DROP POLICY IF EXISTS "Admin full access to fee_payments" ON public.fee_payments;
 CREATE POLICY "Admin full access to fee_payments" ON public.fee_payments
   FOR ALL TO authenticated
-  USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('admin', 'staff'));
+  USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'admin')
+  WITH CHECK ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'admin');
 
+DROP POLICY IF EXISTS "Admin full access to events" ON public.events;
 CREATE POLICY "Admin full access to events" ON public.events
   FOR ALL TO authenticated
-  USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) IN ('admin', 'staff'));
+  USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'admin')
+  WITH CHECK ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'admin');

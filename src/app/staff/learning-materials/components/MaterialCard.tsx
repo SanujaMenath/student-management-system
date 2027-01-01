@@ -119,7 +119,7 @@ export function MaterialCard({
 
   return (
     <div
-      className={`group flex flex-col justify-between rounded-2xl border border-slate-200/80 border-t-4 ${theme.border} bg-white p-5 shadow-xs transition hover:shadow-md`}
+      className={`group flex flex-col justify-between rounded-[16px] border border-[#D8E4DF] border-t-4 ${theme.border} bg-white p-5 transition-colors hover:border-[#B8D3C8]`}
     >
       <div>
         {/* Top Badges */}

@@ -9,6 +9,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { logout } from '@/actions/auth';
 import {
   LayoutDashboard,
   Users,
@@ -150,124 +151,115 @@ export default function StaffLayout({
     setShowProfileModal(false);
   };
 
-  // Logout
   const handleLogout = async () => {
-    if (isLoggingOut) return;
+  if (isLoggingOut) return;
 
-    setIsLoggingOut(true);
-
-    try {
-      // TODO: Connect the real authentication sign-out
-      // once your team's Supabase authentication is ready.
-      // A redirect alone does not terminate the session.
-
-      setShowLogoutModal(false);
-      router.replace("/login");
-      router.refresh();
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
+  setIsLoggingOut(true);
+  try {
+    setShowLogoutModal(false);
+    await logout(); 
+  } finally {
+    setIsLoggingOut(false);
+  }
+};
 
   return (
-    <div className="flex min-h-screen bg-[#F5F8F7]">
+    <div className="flex min-h-screen bg-[#F5F8F7] font-sans text-[#374151]">
 
       {/* ================= SIDEBAR ================= */}
-      <aside className="flex min-h-screen w-72 shrink-0 flex-col bg-[#082F27] p-5 text-white">
+      <aside className="sticky top-0 h-screen w-72 shrink-0 bg-[#082F27] p-5 text-white select-none flex flex-col justify-between">
+        <div className="flex flex-col justify-between h-full">
 
-        {/* Institute branding */}
-        <div className="border-b border-white/15 pb-7">
-          <h1 className="text-xl font-bold tracking-wide">
-            HANDAHAMY
-          </h1>
+          {/* Institute branding */}
+          <div className="shrink-0 border-b border-white/15 pb-7 pt-1 px-1">
+            <h1 className="font-sans text-[20px] font-bold tracking-wide text-white uppercase">
+              HANDAHAMY
+            </h1>
 
-          <p className="mt-1 text-[11px] font-semibold tracking-widest text-white">
-            EDUCATIONAL INSTITUTE
-          </p>
-        </div>
+            <p className="mt-1 font-sans text-[11px] font-semibold tracking-widest text-white uppercase">
+              EDUCATIONAL INSTITUTE
+            </p>
+          </div>
 
-        {/* Portal label */}
-        <div className="mb-5 mt-7 px-4">
-          <p className="text-xs tracking-widest text-emerald-200/60">
-            STAFF PORTAL
-          </p>
-        </div>
+          {/* Portal label */}
+          <div className="shrink-0 mt-7 mb-3 px-4">
+            <p className="text-[12px] font-normal tracking-widest text-[rgba(167,243,208,0.6)] uppercase">
+              STAFF PORTAL
+            </p>
+          </div>
 
-        {/* Sidebar navigation */}
-        <nav className="flex flex-col gap-2">
-          {navigation.map((item) => {
-            const Icon = item.icon;
+          {/* Scrollable middle navigation */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <nav className="space-y-2 pb-2">
+              {navigation.map((item) => {
+                const Icon = item.icon;
 
-            const isActive =
-              pathname === item.href ||
-              pathname.startsWith(`${item.href}/`);
+                const isActive =
+                  pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`);
 
-            return (
-              <Link
-                key={item.name}
-                href={item.href}
-                className={`flex items-center gap-4 rounded-xl px-4 py-4 text-sm transition-colors ${
-                  isActive
-                    ? "bg-[#187055] font-semibold text-white"
-                    : "font-normal text-emerald-50/85 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <Icon size={20} />
+                return (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    className={`flex items-center justify-between rounded-[12px] px-4 py-3.5 text-[14px] transition-colors ${
+                      isActive
+                        ? "bg-[#187055] font-semibold text-white rounded-[12px]"
+                        : "font-normal text-[rgba(236,253,245,0.85)] hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <Icon className="w-5 h-5 shrink-0" />
+                      <span>{item.name}</span>
+                    </div>
 
-                <span className="flex-1">
-                  {item.name}
-                </span>
+                    {isActive && (
+                      <ChevronRight className="w-4 h-4 shrink-0 text-white" />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
 
-                {isActive && (
-                  <ChevronRight size={16} />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
+          {/* ================= SIDEBAR BOTTOM ================= */}
+          <div className="shrink-0 pt-4 border-t border-white/15 space-y-2.5">
 
-        {/* ================= SIDEBAR BOTTOM ================= */}
-        <div className="mt-auto space-y-3 pt-6">
+            {/* Logout button */}
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(true)}
+              className="group flex w-full items-center gap-3 rounded-[12px] border border-white/15 px-4 py-3.5 text-left text-[14px] font-semibold text-[rgba(236,253,245,0.85)] transition-colors duration-200 hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-400 focus-visible:text-red-400"
+            >
+              <LogOut className="w-5 h-5 shrink-0 transition-colors group-hover:text-red-400" />
+              <span>Logout</span>
+            </button>
 
-          {/* Logout button */}
-          <button
-            type="button"
-            onClick={() => setShowLogoutModal(true)}
-            className="group flex w-full items-center gap-3 rounded-xl border border-white/20 px-4 py-4 text-left text-sm font-semibold text-white transition-colors duration-200 hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-400 focus-visible:text-red-400"
-          >
-            <LogOut
-              size={20}
-              className="transition-colors group-hover:text-red-400"
-            />
+            {/* Staff profile button */}
+            <button
+              type="button"
+              onClick={openProfileModal}
+              className="flex w-full items-center justify-between rounded-[12px] border border-white/10 bg-white/5 p-3 text-left transition-colors hover:bg-white/10"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#187055] text-[12px] font-semibold text-white">
+                  {staffInitials || "MD"}
+                </div>
 
-            <span>Logout</span>
-          </button>
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-semibold text-white leading-tight">
+                    {staffDisplayName}
+                  </p>
 
-          {/* Staff profile button */}
-          <button
-            type="button"
-            onClick={openProfileModal}
-            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-left transition-colors hover:bg-white/10"
-          >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E9AC23] text-lg font-bold text-[#082F27]">
-              {staffInitials || "MD"}
-            </div>
+                  <p className="text-[12px] font-medium text-emerald-200/70">
+                    Class Teacher
+                  </p>
+                </div>
+              </div>
 
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">
-                {staffDisplayName}
-              </p>
-
-              <p className="mt-1 text-xs text-emerald-200/70">
-                Class Teacher
-              </p>
-            </div>
-
-            <ChevronDown
-              size={18}
-              className="shrink-0 text-white"
-            />
-          </button>
+              <ChevronDown className="w-4 h-4 shrink-0 text-emerald-200/60" />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -275,17 +267,14 @@ export default function StaffLayout({
       <div className="flex min-w-0 flex-1 flex-col">
 
         {/* Top header */}
-        <header className="flex min-h-24 items-center justify-between gap-6 border-b border-gray-200 bg-white px-6 lg:px-10">
+        <header className="flex min-h-[96px] items-center justify-between gap-4 border-b border-[#E5E7EB] bg-white px-6 lg:px-10">
 
           {/* Search bar */}
           <form
             onSubmit={handleHeaderSearch}
-            className="flex w-full max-w-lg items-center gap-3 rounded-xl bg-[#F5F8F7] px-4 py-3"
+            className="flex w-full max-w-[512px] items-center gap-3 rounded-[12px] bg-[#F5F8F7] px-4 py-3"
           >
-            <Search
-              size={20}
-              className="shrink-0 text-gray-400"
-            />
+            <Search className="w-5 h-5 shrink-0 text-[#9CA3AF]" />
 
             <input
               type="text"
@@ -295,7 +284,7 @@ export default function StaffLayout({
               }
               placeholder="Search students..."
               aria-label="Search students"
-              className="w-full bg-transparent text-sm text-gray-700 outline-none placeholder:text-gray-400"
+              className="w-full bg-transparent text-[14px] text-[#374151] outline-none placeholder:text-[#9CA3AF]"
             />
 
             {headerSearch && (
@@ -306,9 +295,9 @@ export default function StaffLayout({
                   router.push("/staff/students");
                 }}
                 aria-label="Clear header search"
-                className="text-gray-400 hover:text-[#082F27]"
+                className="text-[#9CA3AF] hover:text-[#082F27]"
               >
-                <X size={18} />
+                <X className="w-4 h-4" />
               </button>
             )}
           </form>
@@ -320,11 +309,11 @@ export default function StaffLayout({
             <button
               type="button"
               aria-label="Notifications"
-              className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F8F7] text-[#082F27] hover:bg-[#E8F0EC]"
+              className="relative rounded-[12px] bg-[#F5F8F7] p-3 text-[#082F27] hover:bg-[#E8F0EC] transition-colors"
             >
-              <Bell size={20} />
+              <Bell className="w-5 h-5 text-[#082F27]" />
 
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold text-white">
+              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#EF4444] text-[12px] font-medium text-white">
                 3
               </span>
             </button>
@@ -335,31 +324,30 @@ export default function StaffLayout({
               onClick={openProfileModal}
               className="flex items-center gap-3 text-left"
             >
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#187055] text-sm font-semibold text-white">
+              <div className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-[#187055] text-[14px] font-semibold text-white">
                 {staffInitials || "MD"}
               </div>
 
               <div className="hidden sm:block">
-                <p className="text-sm font-semibold text-[#082F27]">
+                <p className="text-[14px] font-semibold text-[#082F27]">
                   {staffDisplayName}
                 </p>
 
-                <p className="text-xs text-gray-500">
+                <p className="text-[12px] font-medium text-[#6B7280]">
                   Staff Member
                 </p>
               </div>
 
-              <UserRound
-                size={18}
-                className="hidden text-gray-400 lg:block"
-              />
+              <UserRound className="hidden w-4 h-4 text-[#9CA3AF] lg:block" />
             </button>
           </div>
         </header>
 
         {/* Page content */}
-        <main className="flex-1 bg-[#F5F8F7]">
-          {children}
+        <main className="flex-1 bg-[#F5F8F7] py-10 px-6 lg:px-10">
+          <div className="max-w-[1280px] mx-auto w-full">
+            {children}
+          </div>
         </main>
       </div>
 

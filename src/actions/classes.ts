@@ -1,7 +1,7 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { requireAdminContext } from '@/lib/auth/guards';
 
 export interface ClassRecord {
   id: number;
@@ -16,8 +16,10 @@ export interface ClassRecord {
 }
 
 export async function getClassOverview(): Promise<ClassRecord[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const auth = await requireAdminContext();
+  if ('error' in auth) return [];
+
+  const { data, error } = await auth.supabase
     .from('classes')
     .select(
       `id, name, age_group, room_number, capacity, schedule, teacher_id,
@@ -35,8 +37,10 @@ export async function getClassOverview(): Promise<ClassRecord[]> {
 
 // Teachers come from the staff table (classes.teacher_id -> staff.id)
 export async function getTeacherOptions() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const auth = await requireAdminContext();
+  if ('error' in auth) return [];
+
+  const { data, error } = await auth.supabase
     .from('staff')
     .select('id, full_name')
     .eq('status', 'Active')
@@ -50,20 +54,23 @@ export async function getTeacherOptions() {
 }
 
 export async function createClass(formData: FormData) {
-  const supabase = await createClient();
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { error: auth.error };
+  }
 
   const name = (formData.get('name') as string)?.trim();
   const ageGroup = (formData.get('ageGroup') as string)?.trim();
   const room = (formData.get('room') as string)?.trim();
   const schedule = (formData.get('schedule') as string)?.trim() || null;
-  const teacherId = (formData.get('teacherId') as string) || null;
+  const teacherId = (formData.get('teacherId') as string)?.trim() || null;
   const capacity = parseInt(formData.get('capacity') as string, 10);
 
-  if (!name || !ageGroup || !room || !capacity || capacity < 1) {
-    return { error: 'Please provide all mandatory fields.' };
+  if (!name || !ageGroup || !room || !Number.isSafeInteger(capacity) || capacity < 1) {
+    return { error: 'Please provide all mandatory fields and a capacity of at least 1.' };
   }
 
-  const { error } = await supabase.from('classes').insert({
+  const { error } = await auth.supabase.from('classes').insert({
     name,
     age_group: ageGroup,
     room_number: room,
@@ -83,21 +90,36 @@ export async function createClass(formData: FormData) {
 }
 
 export async function updateClass(id: number, formData: FormData) {
-  const supabase = await createClient();
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { error: auth.error };
+  }
 
+  if (!Number.isSafeInteger(id) || id < 1) {
+    return { error: 'Invalid class ID.' };
+  }
+
+  const name = (formData.get('name') as string)?.trim();
+  const ageGroup = (formData.get('ageGroup') as string)?.trim();
+  const room = (formData.get('room') as string)?.trim();
   const capacity = parseInt(formData.get('capacity') as string, 10);
-  if (!capacity || capacity < 1) {
+
+  if (!name || !ageGroup || !room) {
+    return { error: 'Class name, age group, and room are required.' };
+  }
+
+  if (!Number.isSafeInteger(capacity) || capacity < 1) {
     return { error: 'Capacity must be at least 1.' };
   }
 
-  const { error } = await supabase
+  const { error } = await auth.supabase
     .from('classes')
     .update({
-      name: (formData.get('name') as string)?.trim(),
-      age_group: (formData.get('ageGroup') as string)?.trim(),
-      room_number: (formData.get('room') as string)?.trim(),
+      name,
+      age_group: ageGroup,
+      room_number: room,
       schedule: (formData.get('schedule') as string)?.trim() || null,
-      teacher_id: (formData.get('teacherId') as string) || null,
+      teacher_id: (formData.get('teacherId') as string)?.trim() || null,
       capacity,
     })
     .eq('id', id);
@@ -108,5 +130,6 @@ export async function updateClass(id: number, formData: FormData) {
   }
 
   revalidatePath('/admin/classes');
+  revalidatePath('/admin/dashboard');
   return { success: true };
 }

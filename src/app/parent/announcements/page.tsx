@@ -86,43 +86,43 @@ export default function ParentAnnouncementsPage() {
   }, [searchQuery, selectedCategory]);
 
   return (
-    <div className="space-y-6 text-slate-900 pb-10">
+    <div className="space-y-6 font-sans text-[#374151] pb-10">
       {/* Header */}
       <div>
-        <p className="text-[11px] font-semibold tracking-wider uppercase text-slate-400">
+        <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">
           PARENT PORTAL
         </p>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-0.5">
+        <h1 className="text-3xl font-semibold text-[#082F27] tracking-tight mt-1">
           Announcements
         </h1>
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-[14px] text-[#6B7280] mt-1">
           Stay updated with notices, class updates, and reminders from Handahamy.
         </p>
       </div>
 
       {/* Search & Category Pills */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
+      <div className="bg-white rounded-[16px] border border-[#D8E4DF] p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="relative w-full sm:flex-1">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search announcements..."
-            className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-transparent focus:border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#072B20]/10 text-slate-800 placeholder-slate-400"
+            className="w-full pl-11 pr-4 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-[#F5F8F7] text-[#374151] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
           {['All', 'Event reminder', 'Academic', 'Finance'].map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+              className={`px-4 py-2 rounded-[12px] text-[14px] font-semibold whitespace-nowrap transition-colors ${
                 selectedCategory === cat
-                  ? 'bg-[#072B20] text-white'
-                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
+                  ? 'bg-[#187055] text-white'
+                  : 'bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7]'
               }`}
             >
               {cat}
@@ -132,9 +132,9 @@ export default function ParentAnnouncementsPage() {
       </div>
 
       {/* Announcements Card List */}
-      <div className="space-y-3.5">
+      <div className="space-y-4">
         {filteredAnnouncements.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center text-xs text-slate-400">
+          <div className="bg-white rounded-[16px] border border-[#D8E4DF] p-5 text-center text-[14px] text-[#6B7280]">
             No announcements match your search or filter.
           </div>
         ) : (
@@ -142,42 +142,42 @@ export default function ParentAnnouncementsPage() {
             <div
               key={item.id}
               onClick={() => setSelectedAnnouncement(item)}
-              className="group bg-white rounded-2xl border border-slate-200/80 p-5 hover:border-[#072B20]/30 hover:shadow-sm transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="group bg-white rounded-[16px] border border-[#D8E4DF] p-5 hover:border-[#B8D3C8] transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="space-y-2 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {item.isImportant && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#072B20] text-white">
-                      <Pin className="w-2.5 h-2.5" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#082F27] text-white">
+                      <Pin className="w-3 h-3" />
                       Pinned
                     </span>
                   )}
                   <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${getCategoryBadge(
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium border ${getCategoryBadge(
                       item.category
                     )}`}
                   >
                     {item.category}
                   </span>
-                  <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                    <Calendar className="w-3 h-3" />
+                  <span className="text-[12px] font-medium text-[#6B7280] flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5" />
                     {item.date}
                   </span>
                 </div>
 
-                <h3 className="text-base font-bold text-slate-900 group-hover:text-[#072B20] transition">
+                <h3 className="text-[16px] font-semibold text-[#111827] group-hover:text-[#187055] transition-colors">
                   {item.title}
                 </h3>
-                <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                <p className="text-[12px] sm:text-[14px] font-normal text-[#6B7280] line-clamp-2 leading-relaxed">
                   {item.content}
                 </p>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                <span className="text-[11px] font-medium text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
+              <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#E5E7EB]">
+                <span className="text-[12px] font-medium text-[#6B7280] bg-[#F5F8F7] px-2.5 py-1 rounded-[12px] border border-[#D8E4DF]">
                   {item.targetClass}
                 </span>
-                <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#072B20]">
+                <span className="inline-flex items-center gap-0.5 text-[14px] font-semibold text-[#187055]">
                   Read
                   <ChevronRight className="w-4 h-4" />
                 </span>
@@ -191,42 +191,42 @@ export default function ParentAnnouncementsPage() {
       {selectedAnnouncement && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-[#072B20]/40 backdrop-blur-xs"
+            className="absolute inset-0 bg-[#082F27]/60 backdrop-blur-sm"
             onClick={() => setSelectedAnnouncement(null)}
           />
-          <div className="relative bg-white rounded-3xl w-full max-w-lg p-6 shadow-2xl border border-slate-100 space-y-4">
+          <div className="relative bg-white rounded-[16px] w-full max-w-lg p-6 shadow-2xl border border-[#D8E4DF] space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1.5">
                 <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${getCategoryBadge(
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium border ${getCategoryBadge(
                     selectedAnnouncement.category
                   )}`}
                 >
                   {selectedAnnouncement.category}
                 </span>
-                <h2 className="text-xl font-bold text-slate-900">
+                <h2 className="text-2xl font-semibold text-[#111827]">
                   {selectedAnnouncement.title}
                 </h2>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[12px] font-medium text-[#6B7280]">
                   Posted {selectedAnnouncement.date} • Audience: {selectedAnnouncement.targetClass}
                 </p>
               </div>
               <button
                 onClick={() => setSelectedAnnouncement(null)}
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 transition"
+                className="p-2 rounded-[12px] bg-[#F5F8F7] hover:bg-[#E8F0EC] text-[#082F27] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+            <div className="pt-3 border-t border-[#E5E7EB] text-[14px] text-[#374151] leading-relaxed whitespace-pre-line">
               {selectedAnnouncement.content}
             </div>
 
             <div className="pt-3 flex justify-end">
               <button
                 onClick={() => setSelectedAnnouncement(null)}
-                className="px-5 py-2 bg-[#072B20] hover:bg-[#0B3528] text-white text-xs font-semibold rounded-xl transition"
+                className="px-5 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
               >
                 Close
               </button>

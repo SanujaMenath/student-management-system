@@ -3,6 +3,14 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import {
+  getAuthenticatedStaffContext as getStaffContext,
+  requireAdminContext,
+} from '@/lib/auth/guards';
+import {
+  escapePostgrestFilterPattern,
+  isValidUuid,
+} from '@/lib/supabase/filter-utils';
+import {
   MAX_INCIDENT_ATTACHMENT_SIZE,
   resolveIncidentAttachmentMimeType,
   uploadIncidentAttachmentFile,
@@ -69,20 +77,6 @@ interface RawIncidentReportRow {
 }
 
 /**
- * Safely escapes a search term for use in PostgREST .or() filter expressions.
- * Encloses the pattern in double quotes and escapes backslashes and double quotes,
- * ensuring commas, parentheses, colons, and special characters remain literal string values
- * without altering the PostgREST boolean filter AST structure.
- */
-function escapePostgrestFilterPattern(term: string): string {
-  const sanitized = term
-    .replace(/[\r\n\t]/g, ' ')
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"');
-  return `"%${sanitized}%"`;
-}
-
-/**
  * Validates that an incident date string:
  * 1. Strictly conforms to the 'YYYY-MM-DD' format.
  * 2. Represents a valid, real calendar date (rejecting impossible dates like 2026-02-30).
@@ -139,92 +133,7 @@ function validateIncidentDate(dateStr: string): { valid: boolean; error?: string
  * 4. Assigned Classes (public.classes) via classes.teacher_id = staff.id
  */
 async function getAuthenticatedStaffContext() {
-  const supabase = await createClient();
-
-  // 1. Authenticate user session
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      error: 'Authentication required. Please log in to continue.',
-      status: 401,
-    };
-  }
-
-  // 2. Verify user profile and role
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, full_name')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile) {
-    return {
-      error: 'User profile not found. Please contact administration.',
-      status: 404,
-    };
-  }
-
-  if (profile.role !== 'staff') {
-    return {
-      error: 'Access denied. Only staff members can perform this action.',
-      status: 403,
-    };
-  }
-
-  // 3. Resolve institutional staff identity linked to this profile
-  const { data: staff, error: staffError } = await supabase
-    .from('staff')
-    .select('id, full_name, role, status')
-    .eq('profile_id', user.id)
-    .maybeSingle();
-
-  if (staffError) {
-    return {
-      error: `Failed to query staff record: ${staffError.message}`,
-      status: 500,
-    };
-  }
-
-  if (!staff) {
-    return {
-      error:
-        'Your account is not yet linked to an institutional staff profile. Please contact the administrator to complete your assignment.',
-      status: 404,
-    };
-  }
-
-  if (staff.status !== 'Active') {
-    return {
-      error: `Your staff account is currently marked as "${staff.status}". Only active teachers can perform communication operations.`,
-      status: 403,
-    };
-  }
-
-  // 4. Retrieve classes assigned to this teacher
-  const { data: classes, error: classesError } = await supabase
-    .from('classes')
-    .select('id, name, room_number, age_group, schedule')
-    .eq('teacher_id', staff.id)
-    .order('name', { ascending: true });
-
-  if (classesError) {
-    return {
-      error: `Failed to retrieve assigned classes: ${classesError.message}`,
-      status: 500,
-    };
-  }
-
-  return {
-    supabase,
-    user,
-    profile,
-    staff,
-    classes: classes ?? [],
-  };
+  return getStaffContext('perform communication operations');
 }
 
 /**
@@ -1160,4 +1069,112 @@ export async function getAdminIncidentReports(): Promise<GetStaffIncidentReports
       error: err instanceof Error ? err.message : 'An unexpected error occurred.',
     };
   }
+}
+
+export async function updateAdminIncidentStatus(params: {
+  reportId: string;
+  status: 'Submitted' | 'Under Review' | 'Resolved';
+  adminNotes?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { success: false, error: auth.error };
+  }
+
+  if (!isValidUuid(params.reportId)) {
+    return { success: false, error: 'Invalid incident report ID.' };
+  }
+
+  const validStatuses = new Set(['Submitted', 'Under Review', 'Resolved']);
+  if (!validStatuses.has(params.status)) {
+    return { success: false, error: 'Invalid status value.' };
+  }
+
+  const { error } = await auth.supabase
+    .from('incident_reports')
+    .update({
+      status: params.status,
+      admin_notes: params.adminNotes?.trim() || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', params.reportId);
+
+  if (error) {
+    return { success: false, error: error.message };
+  }
+
+  revalidatePath('/admin/communication');
+  revalidatePath('/staff/communication');
+  return { success: true };
+}
+
+export async function getAdminAnnouncements(): Promise<StaffAnnouncementItem[]> {
+  const auth = await requireAdminContext();
+  if ('error' in auth) return [];
+
+  const { data, error } = await auth.supabase
+    .from('announcements')
+    .select('id, title, category, content, target_class, published_by, published_at, is_important')
+    .order('is_important', { ascending: false })
+    .order('published_at', { ascending: false });
+
+  if (error) {
+    console.error('Failed to fetch admin announcements:', error.message);
+    return [];
+  }
+
+  return (data as StaffAnnouncementItem[]) ?? [];
+}
+
+export async function createAdminAnnouncement(formData: FormData): Promise<{
+  success: boolean;
+  error?: string;
+  announcement?: StaffAnnouncementItem;
+}> {
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { success: false, error: auth.error };
+  }
+
+  const title = (formData.get('title') as string)?.trim();
+  const category = (formData.get('category') as string)?.trim() || 'General';
+  const content = (formData.get('content') as string)?.trim();
+  const targetClass = (formData.get('target_class') as string)?.trim() || 'All Classes';
+  const isImportant = formData.get('is_important') === 'on';
+
+  if (!title || !content) {
+    return { success: false, error: 'Title and message content are required.' };
+  }
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const suffix = String(Math.floor(100 + Math.random() * 900));
+    const id = `ANN-${suffix}`;
+
+    const { data, error } = await auth.supabase
+      .from('announcements')
+      .insert({
+        id,
+        title,
+        category,
+        content,
+        target_class: targetClass,
+        published_by: auth.profile.full_name || 'Administration',
+        is_important: isImportant,
+      })
+      .select('id, title, category, content, target_class, published_by, published_at, is_important')
+      .single();
+
+    if (!error) {
+      revalidatePath('/admin/communication');
+      revalidatePath('/staff/communication');
+      revalidatePath('/parent/announcements');
+      return { success: true, announcement: data as StaffAnnouncementItem };
+    }
+
+    if (error.code !== '23505') {
+      return { success: false, error: error.message };
+    }
+  }
+
+  return { success: false, error: 'Failed to generate announcement ID. Please try again.' };
 }

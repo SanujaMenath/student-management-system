@@ -103,17 +103,17 @@ export default function AdminCareersPage() {
   }
 
   return (
-    <div className="space-y-6 text-slate-900">
+    <div className="space-y-6 font-sans text-[#374151]">
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-950">Career Applications</h1>
-        <p className="mt-1 text-xs text-slate-600">Review submissions and update application status.</p>
+        <h1 className="text-3xl font-semibold text-[#082F27] tracking-tight">Career Applications</h1>
+        <p className="mt-1 text-[14px] text-[#6B7280]">Review submissions and update application status.</p>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</div>
+        <div className="rounded-[12px] border border-red-200 bg-red-50 p-3 text-[12px] font-medium text-red-700">{error}</div>
       )}
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-wrap gap-2">
           {(['All', ...statuses] as const).map((item) => (
             <button
@@ -123,8 +123,10 @@ export default function AdminCareersPage() {
                 setFilter(item);
                 setPage(1);
               }}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                filter === item ? 'bg-[#14533E] text-white' : 'border border-slate-300 bg-white text-slate-800'
+              className={`rounded-[12px] px-4 py-2 text-[14px] font-semibold transition-colors ${
+                filter === item
+                  ? 'bg-[#187055] text-white'
+                  : 'bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7]'
               }`}
             >
               {item}
@@ -132,45 +134,45 @@ export default function AdminCareersPage() {
           ))}
         </div>
         <div className="relative w-full md:w-72">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9CA3AF]" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search applicant or position"
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-500"
+            className="w-full rounded-[12px] border border-[#D8E4DF] bg-white py-2.5 pl-11 pr-3 text-[14px] text-[#374151] placeholder:text-[#9CA3AF] outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
           />
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white">
-        <table className="w-full min-w-[760px] text-left text-xs">
-          <thead className="border-b border-slate-200 text-slate-600">
+      <div className="overflow-x-auto rounded-[16px] border border-[#D8E4DF] bg-white">
+        <table className="w-full min-w-[760px] text-left text-[14px]">
+          <thead className="border-b border-[#E5E7EB] bg-[#F5F8F7]/60 text-[12px] font-medium uppercase tracking-wider text-[#6B7280]">
             <tr>
-              <th className="px-5 py-3 font-semibold">Applicant</th>
-              <th className="px-5 py-3 font-semibold">Position</th>
-              <th className="px-5 py-3 font-semibold">Applied</th>
-              <th className="px-5 py-3 font-semibold">Status</th>
-              <th className="px-5 py-3" />
+              <th className="px-5 py-3.5">Applicant</th>
+              <th className="px-5 py-3.5">Position</th>
+              <th className="px-5 py-3.5">Applied</th>
+              <th className="px-5 py-3.5">Status</th>
+              <th className="px-5 py-3.5" />
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-[#E5E7EB]">
             {loading ? (
-              <tr><td colSpan={5} className="px-5 py-10 text-center text-slate-600">Loading applications...</td></tr>
+              <tr><td colSpan={5} className="px-5 py-10 text-center text-[#6B7280]">Loading applications...</td></tr>
             ) : applications.length === 0 ? (
-              <tr><td colSpan={5} className="px-5 py-10 text-center text-slate-600">No applications found.</td></tr>
+              <tr><td colSpan={5} className="px-5 py-10 text-center text-[#6B7280]">No applications found.</td></tr>
             ) : applications.map((application) => (
-              <tr key={application.id} className="border-b border-slate-50 last:border-0">
+              <tr key={application.id} className="hover:bg-[#F5F8F7]/70 transition-colors">
                 <td className="px-5 py-4">
-                  <div className="font-bold text-slate-950">{application.full_name}</div>
-                  <div className="text-slate-600">{application.email}</div>
+                  <div className="font-semibold text-[#111827]">{application.full_name}</div>
+                  <div className="text-[12px] text-[#6B7280]">{application.email}</div>
                 </td>
-                <td className="px-5 py-4 text-slate-800">{application.position}</td>
-                <td className="px-5 py-4 text-slate-700">{new Date(application.created_at).toLocaleDateString()}</td>
+                <td className="px-5 py-4 text-[#374151]">{application.position}</td>
+                <td className="px-5 py-4 text-[#374151]">{new Date(application.created_at).toLocaleDateString()}</td>
                 <td className="px-5 py-4">
                   <select
                     value={application.status}
                     onChange={(event) => void updateStatus(application.id, event.target.value as CareerStatus)}
-                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-900"
+                    className="rounded-[12px] border border-[#D8E4DF] bg-white px-2.5 py-1.5 text-[12px] font-medium text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#187055]/20"
                   >
                     {statuses.map((status) => <option key={status}>{status}</option>)}
                   </select>
@@ -179,7 +181,7 @@ export default function AdminCareersPage() {
                   <button
                     type="button"
                     onClick={() => setSelected(application)}
-                    className="rounded-lg bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800"
+                    className="rounded-[12px] bg-white border border-[#B8D3C8] px-3.5 py-1.5 text-[14px] font-semibold text-[#082F27] hover:bg-[#F5F8F7] transition-colors"
                   >
                     Review
                   </button>
@@ -190,7 +192,7 @@ export default function AdminCareersPage() {
         </table>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 text-xs text-slate-700 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-[16px] border border-[#D8E4DF] bg-white p-5 text-[12px] font-medium text-[#6B7280] sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <span>Rows per page</span>
           <select
@@ -199,7 +201,7 @@ export default function AdminCareersPage() {
               setLimit(Number(event.target.value));
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-900"
+            className="rounded-[12px] border border-[#D8E4DF] bg-white px-2.5 py-1.5 text-[#374151]"
           >
             {[10, 25, 50, 100].map((size) => (
               <option key={size} value={size}>{size}</option>
@@ -214,7 +216,7 @@ export default function AdminCareersPage() {
             type="button"
             disabled={page <= 1 || loading}
             onClick={() => setPage((current) => Math.max(1, current - 1))}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-[12px] bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7] px-3 py-1.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
           >
             Previous
           </button>
@@ -223,7 +225,7 @@ export default function AdminCareersPage() {
             type="button"
             disabled={page >= totalPages || loading}
             onClick={() => setPage((current) => current + 1)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-[12px] bg-white border border-[#B8D3C8] text-[#082F27] hover:bg-[#F5F8F7] px-3 py-1.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
           >
             Next
           </button>
@@ -231,26 +233,26 @@ export default function AdminCareersPage() {
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#082F27]/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-[16px] border border-[#D8E4DF] bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-bold">{selected.full_name}</h2>
-                <p className="text-xs text-slate-600">{selected.position}</p>
+                <h2 className="text-2xl font-semibold text-[#111827]">{selected.full_name}</h2>
+                <p className="text-[14px] text-[#6B7280]">{selected.position}</p>
               </div>
-              <button type="button" onClick={() => setSelected(null)} className="text-sm font-semibold text-slate-700 hover:text-slate-950">Close</button>
+              <button type="button" onClick={() => setSelected(null)} className="rounded-[12px] bg-white border border-[#B8D3C8] px-3 py-1.5 text-[14px] font-semibold text-[#082F27] hover:bg-[#F5F8F7] transition-colors">Close</button>
             </div>
-            <dl className="mt-5 space-y-3 text-sm">
-              <div><dt className="text-xs font-semibold text-slate-600">Email</dt><dd className="text-slate-900">{selected.email}</dd></div>
-              <div><dt className="text-xs font-semibold text-slate-600">Phone</dt><dd className="text-slate-900">{selected.phone}</dd></div>
-              <div><dt className="text-xs font-semibold text-slate-600">Cover message</dt><dd className="whitespace-pre-wrap text-slate-900">{selected.cover_message}</dd></div>
+            <dl className="mt-5 space-y-3 text-[14px]">
+              <div><dt className="text-[12px] font-medium text-[#6B7280]">Email</dt><dd className="text-[#374151]">{selected.email}</dd></div>
+              <div><dt className="text-[12px] font-medium text-[#6B7280]">Phone</dt><dd className="text-[#374151]">{selected.phone}</dd></div>
+              <div><dt className="text-[12px] font-medium text-[#6B7280]">Cover message</dt><dd className="whitespace-pre-wrap text-[#374151]">{selected.cover_message}</dd></div>
             </dl>
             {selected.cv_url && (
               <a
                 href={selected.cv_url}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-5 flex items-center justify-center gap-2 rounded-lg bg-[#14533E] px-4 py-2.5 text-xs font-bold text-white"
+                className="mt-5 flex items-center justify-center gap-2 rounded-[12px] bg-[#187055] hover:bg-[#145C46] px-4 py-2.5 text-[14px] font-semibold text-white transition-colors"
               >
                 Open CV <ExternalLink className="h-4 w-4" />
               </a>

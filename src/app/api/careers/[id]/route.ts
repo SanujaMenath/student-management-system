@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
-import { createClient as createSupabaseServer } from '@/lib/supabase/server';
+import { requireAdminContext } from '@/lib/auth/guards';
+import { isValidUuid } from '@/lib/supabase/filter-utils';
 
 const ALLOWED_STATUSES = new Set([
   'Pending Review',
@@ -9,24 +10,6 @@ const ALLOWED_STATUSES = new Set([
   'Approved',
   'Rejected',
 ]);
-
-async function requireAdmin() {
-  const supabase = await createSupabaseServer();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) return null;
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  return profile?.role === 'admin' ? user : null;
-}
 
 function getAdminClient() {
   return createSupabaseAdmin(
@@ -40,21 +23,36 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: 'Admin authentication required' }, { status: 401 });
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const { id } = await context.params;
-  const body = await request.json();
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: 'Invalid application ID' }, { status: 400 });
+  }
 
-  if (!ALLOWED_STATUSES.has(body.status)) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Malformed JSON body' }, { status: 400 });
+  }
+
+  const status =
+    typeof body === 'object' && body !== null && 'status' in body
+      ? (body as { status?: unknown }).status
+      : undefined;
+
+  if (typeof status !== 'string' || !ALLOWED_STATUSES.has(status)) {
     return NextResponse.json({ error: 'Invalid application status' }, { status: 400 });
   }
 
   const admin = getAdminClient();
   const { data, error } = await admin
     .from('career_applications')
-    .update({ status: body.status, updated_at: new Date().toISOString() })
+    .update({ status, updated_at: new Date().toISOString() })
     .eq('id', id)
     .select('*')
     .maybeSingle();
