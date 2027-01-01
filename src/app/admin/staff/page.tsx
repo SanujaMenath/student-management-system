@@ -7,9 +7,11 @@ import {
   ArrowRight,
   ShieldCheck,
   X,
+  Trash2,
 } from 'lucide-react';
 import {
   createStaffMember,
+  deleteStaffMember,
   getStaffDirectory,
   updateStaffMemberStatus,
   type StaffDirectoryRecord,
