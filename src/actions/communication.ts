@@ -374,9 +374,11 @@ export async function getStaffNotifications(): Promise<GetStaffNotificationsResp
       // Graceful fallback for unapplied migration (Postgres 42P01: relation does not exist)
       if (isNotificationsTableUnavailable(error)) {
         return {
-          success: true,
+          success: false,
           notifications: [],
           unreadCount: 0,
+          unavailable: true,
+          error: 'Notifications are currently unavailable. Please try again later.',
         };
       }
       console.error('Failed to load staff notifications:', error);
@@ -417,6 +419,42 @@ export async function getStaffNotifications(): Promise<GetStaffNotificationsResp
   }
 }
 
+/** Returns the unread notification count for the authenticated user. */
+export async function getStaffUnreadNotificationCount(): Promise<{
+  success: boolean;
+  unreadCount: number;
+  unavailable?: boolean;
+}> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) return { success: false, unreadCount: 0 };
+
+  try {
+    const { count, error } = await supabase
+      .from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .eq('is_read', false);
+
+    if (error) {
+      if (isNotificationsTableUnavailable(error)) {
+        return { success: false, unreadCount: 0, unavailable: true };
+      }
+      console.error('Failed to count staff notifications:', error);
+      return { success: false, unreadCount: 0 };
+    }
+
+    return { success: true, unreadCount: count ?? 0 };
+  } catch (err) {
+    console.error('Unexpected error while counting staff notifications:', err);
+    return { success: false, unreadCount: 0 };
+  }
+}
+
 /**
  * 4. Mark a specific notification as read
  */
@@ -440,11 +478,13 @@ export async function markNotificationAsRead(
   const normalizedNotificationId = notificationId.trim();
 
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('notifications')
       .update({ is_read: true })
       .eq('id', normalizedNotificationId)
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .select('id')
+      .maybeSingle();
 
     if (error) {
       if (isNotificationsTableUnavailable(error)) {
@@ -454,7 +494,12 @@ export async function markNotificationAsRead(
       return { success: false, error: 'Unable to update the notification right now. Please try again.' };
     }
 
+    if (!data) {
+      return { success: false, error: 'Notification was not found or is no longer available.' };
+    }
+
     revalidatePath('/staff/communication');
+    revalidatePath('/staff');
     return { success: true };
   } catch (err) {
     console.error('Unexpected error while marking staff notification as read:', err);

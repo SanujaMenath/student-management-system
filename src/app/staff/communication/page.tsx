@@ -5,6 +5,8 @@ import type { KeyboardEvent } from 'react';
 import {
   AlertCircle,
   Bell,
+  Check,
+  CheckCheck,
   ClipboardList,
   Clock3,
   FilePlus2,
@@ -19,9 +21,13 @@ import {
 import {
   getStaffAnnouncements,
   getStaffNotices,
+  getStaffNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
 } from '@/actions/communication';
 import type {
   StaffAnnouncementItem,
+  StaffNotificationItem,
   StaffNoticeItem,
 } from '@/types/communication';
 
@@ -300,14 +306,194 @@ function NoticesPanel() {
 }
 
 function NotificationsPanel() {
+  const [notifications, setNotifications] = useState<StaffNotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isUnavailable, setIsUnavailable] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [liveMessage, setLiveMessage] = useState('');
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadNotifications = async () => {
+      setIsLoading(true);
+      setError(null);
+      setIsUnavailable(false);
+      try {
+        const result = await getStaffNotifications();
+        if (!active) return;
+        if (result.unavailable) {
+          setIsUnavailable(true);
+          setNotifications([]);
+          setUnreadCount(0);
+        } else if (!result.success) {
+          setError(result.error || 'Unable to load notifications. Please try again.');
+          setNotifications([]);
+          setUnreadCount(0);
+        } else {
+          setNotifications(result.notifications);
+          setUnreadCount(result.unreadCount);
+        }
+      } catch {
+        if (!active) return;
+        setError('Unable to load notifications. Please try again.');
+        setNotifications([]);
+        setUnreadCount(0);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+
+    void loadNotifications();
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  const markOneRead = async (notification: StaffNotificationItem) => {
+    if (pendingId || isMarkingAll || notification.is_read) return;
+    setPendingId(notification.id);
+    setMutationError(null);
+    setLiveMessage('');
+    try {
+      const result = await markNotificationAsRead(notification.id);
+      if (!result.success) {
+        setMutationError(result.error || 'Unable to update the notification. Please try again.');
+        return;
+      }
+      setNotifications((current) => current.map((item) =>
+        item.id === notification.id ? { ...item, is_read: true } : item
+      ));
+      setUnreadCount((current) => Math.max(0, current - 1));
+      setLiveMessage('Notification marked as read.');
+      window.dispatchEvent(new Event('staff-notifications-updated'));
+    } catch {
+      setMutationError('Unable to update the notification. Please try again.');
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const markAllRead = async () => {
+    if (isMarkingAll || pendingId || unreadCount === 0) return;
+    setIsMarkingAll(true);
+    setMutationError(null);
+    setLiveMessage('');
+    try {
+      const result = await markAllNotificationsAsRead();
+      if (!result.success) {
+        setMutationError(result.error || 'Unable to update notifications. Please try again.');
+        return;
+      }
+      setNotifications((current) => current.map((item) => ({ ...item, is_read: true })));
+      setUnreadCount(0);
+      setLiveMessage('All notifications marked as read.');
+      window.dispatchEvent(new Event('staff-notifications-updated'));
+    } catch {
+      setMutationError('Unable to update notifications. Please try again.');
+    } finally {
+      setIsMarkingAll(false);
+    }
+  };
+
+  const retry = () => setReloadKey((key) => key + 1);
+
   return (
-    <CommunicationPanel
-      icon={Bell}
-      eyebrow="Personal updates"
-      title="Notifications"
-      description="Review system and personal notifications addressed to your staff account."
-      guidance="The notifications list and read-state controls can be added here with the existing notification actions and types."
-    />
+    <div className="space-y-5 p-4 sm:p-6 lg:p-7">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-semibold tracking-[0.18em] text-[#187055] uppercase">Personal updates</p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#082F27]">Notifications</h2>
+          <p className="mt-1 text-sm leading-6 text-[#6B7280]">
+            Review system and personal notifications addressed to your staff account.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm font-medium text-[#52615B]" aria-label={`${unreadCount} unread notifications`}>
+            {unreadCount} unread
+          </span>
+          <button
+            type="button"
+            onClick={markAllRead}
+            disabled={unreadCount === 0 || isLoading || isUnavailable || isMarkingAll || pendingId !== null}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#B8D3C8] px-3 py-2 text-xs font-semibold text-[#145C46] hover:bg-[#F5F8F7] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/40 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <CheckCheck className="h-4 w-4" aria-hidden="true" />
+            {isMarkingAll ? 'Marking...' : 'Mark all as read'}
+          </button>
+        </div>
+      </header>
+
+      <div className="sr-only" role="status" aria-live="polite">{liveMessage}</div>
+      {mutationError && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{mutationError}</p>}
+
+      {isLoading ? (
+        <div className="rounded-2xl border border-[#D8E4DF] bg-[#F8FAF9] p-6 text-sm text-[#52615B]" role="status" aria-live="polite">
+          Loading notifications...
+        </div>
+      ) : isUnavailable ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5" role="status" aria-live="polite">
+          <h3 className="font-semibold text-amber-950">Notifications are unavailable</h3>
+          <p className="mt-1 text-sm text-amber-900">The notification service is not configured yet. Please try again later.</p>
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-5" role="alert">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+            <div>
+              <h3 className="font-semibold text-red-900">Could not load notifications</h3>
+              <p className="mt-1 text-sm text-red-800">{error}</p>
+              <button type="button" onClick={retry} className="mt-4 min-h-10 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-800 hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/40">
+                Try again
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : notifications.length === 0 ? (
+        <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-[#C7D9D0] bg-[#F8FAF9] px-5 py-10 text-center">
+          <Bell className="h-6 w-6 text-[#187055]" aria-hidden="true" />
+          <h3 className="mt-3 text-sm font-semibold text-[#082F27]">You’re all caught up</h3>
+          <p className="mt-1 text-sm text-[#6B7280]">You don’t have any notifications right now.</p>
+        </div>
+      ) : (
+        <div className="space-y-3" aria-label="Your notifications">
+          {notifications.map((notification) => (
+            <article key={notification.id} className={`rounded-2xl border p-4 sm:p-5 ${notification.is_read ? 'border-[#D8E4DF] bg-white' : 'border-[#B8D3C8] bg-[#F8FCFA]'}`}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-[#082F27]">{notification.title}</h3>
+                    {!notification.is_read && <span className="rounded-full bg-[#E8F0EC] px-2 py-0.5 text-[11px] font-semibold text-[#145C46]">Unread</span>}
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#52615B]">{notification.message}</p>
+                  <p className="mt-3 text-xs text-[#6B7280]">
+                    {new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(notification.created_at))}
+                    <span className="mx-2" aria-hidden="true">·</span>{notification.type}
+                  </p>
+                </div>
+                {!notification.is_read && (
+                  <button
+                    type="button"
+                    onClick={() => void markOneRead(notification)}
+                    disabled={pendingId !== null || isMarkingAll}
+                    aria-label={`Mark notification “${notification.title}” as read`}
+                    className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg border border-[#B8D3C8] bg-white px-3 py-2 text-xs font-semibold text-[#145C46] hover:bg-[#F5F8F7] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/40 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    {pendingId === notification.id ? 'Updating...' : 'Mark as read'}
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -346,6 +532,15 @@ const tabPanels: Record<CommunicationTab, () => React.ReactNode> = {
 export default function StaffCommunicationPage() {
   const [activeTab, setActiveTab] = useState<CommunicationTab>('announcements');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      if (new URLSearchParams(window.location.search).get('tab') === 'notifications') {
+        setActiveTab('notifications');
+      }
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
 
   const handleTabKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
