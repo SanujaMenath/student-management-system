@@ -102,42 +102,35 @@ export default async function LearningManagementPage({
         </div>
 
         <div className="space-y-4">
-          {courses.map((course) => (
-            <Link
-              key={course.id}
-              href={`/parent/learning-management/${course.id}`}
-              className="group flex items-center gap-4 rounded-[16px] border border-[#D8E4DF] bg-white p-5 transition-colors hover:border-[#B8D3C8]"
-            >
+          {courses.map((course, index) => {
+            const courseSlug = getParentLearningCourseSlug(course.subject);
 
-              {/* Color Indicator */}
-              <div className={`h-14 w-1.5 shrink-0 rounded-full ${course.color}`} />
-
-              {/* Course Information */}
-              <div className="min-w-0 flex-1">
-
-                
-
-                <h4 className="mt-1 text-[16px] font-semibold text-[#111827]">
-                  {course.courseName}
-                </h4>
-
-
-                <p className="mt-1.5 text-[12px] sm:text-[14px] font-normal text-[#6B7280]">
-                  {course.class}
-                </p>
-
-              </div>
-
-              {/* View Course */}
-              <div className="flex shrink-0 items-center gap-2 text-[#187055]">
-                <span className="hidden text-[14px] font-semibold sm:block">
-                  View course
-                </span>
-                <ChevronRight className="h-5 w-5 transition group-hover:translate-x-1" />
-              </div>
-
-            </Link>
-          ))}
+            return (
+              <Link
+                key={courseSlug}
+                href={`/parent/learning-management/${courseSlug}?child=${encodeURIComponent(child.id)}`}
+                className="group flex items-center gap-4 rounded-[16px] border border-[#D8E4DF] bg-white p-5 transition-colors hover:border-[#B8D3C8]"
+              >
+                <div
+                  className={`h-14 w-1.5 shrink-0 rounded-full ${courseColors[index % courseColors.length]}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <h4 className="mt-1 text-[16px] font-semibold text-[#111827]">
+                    {course.subject}
+                  </h4>
+                  <p className="mt-1.5 text-[12px] font-normal text-[#6B7280] sm:text-[14px]">
+                    {child.class_name ?? 'Class not assigned'}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 text-[#187055]">
+                  <span className="hidden text-[14px] font-semibold sm:block">
+                    View course
+                  </span>
+                  <ChevronRight className="h-5 w-5 transition group-hover:translate-x-1" />
+                </div>
+              </Link>
+            );
+          })}
         </div>
 
       </section>

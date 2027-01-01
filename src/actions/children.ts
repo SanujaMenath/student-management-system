@@ -3,6 +3,10 @@
 import { createClient } from '@/lib/supabase/server';
 import { getLearningMaterialSignedUrl } from '@/lib/learning-materials-storage';
 import type { LearningMaterialItem } from '@/types/learning-materials';
+import type {
+  ParentLearningChild,
+  ParentLearningChildrenResult,
+} from '@/types/parent-learning-management';
 
 export interface ChildRecord {
   id: string;
@@ -96,6 +100,74 @@ export async function getMyChildren(): Promise<ChildRecord[]> {
     return [];
   }
   return (data as unknown as ChildRecord[]) ?? [];
+}
+
+export async function getMyChildrenForLearning(): Promise<ParentLearningChildrenResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      success: false,
+      error: 'Authentication required. Please log in to view learning management.',
+    };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    return {
+      success: false,
+      error: `Failed to verify parent account: ${profileError.message}`,
+    };
+  }
+
+  if (!profile || profile.role !== 'parent') {
+    return {
+      success: false,
+      error: 'Access denied. Only parent accounts can view learning management.',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('students')
+    .select('id, first_name, last_name, class_id, classes:class_id ( name )')
+    .eq('parent_id', user.id)
+    .order('first_name', { ascending: true });
+
+  if (error) {
+    return {
+      success: false,
+      error: `Failed to retrieve children: ${error.message}`,
+    };
+  }
+
+  interface LearningChildRow {
+    id: string;
+    first_name: string;
+    last_name: string;
+    class_id: number | string | null;
+    classes: { name: string } | null;
+  }
+
+  const children: ParentLearningChild[] = (
+    (data ?? []) as unknown as LearningChildRow[]
+  ).map((child) => ({
+    id: child.id,
+    first_name: child.first_name,
+    last_name: child.last_name,
+    class_id: child.class_id === null ? null : Number(child.class_id),
+    class_name: child.classes?.name ?? null,
+  }));
+
+  return { success: true, children };
 }
 
 export async function getMyChildProgress(
