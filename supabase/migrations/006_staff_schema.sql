@@ -39,11 +39,3 @@ CREATE POLICY "Admins can modify staff"
     )
   );
 
--- 5. Seed Initial Data (Matching Figma UI)
-INSERT INTO public.staff (id, full_name, role, assigned_class, contact, status)
-VALUES
-  ('STF-018', 'Dilani Fernando', 'Class Teacher', 'Bright Beginners', '077 234 5678', 'Active'),
-  ('STF-014', 'Madhavi Silva', 'Class Teacher', 'Little Explorers', '071 455 8920', 'Active'),
-  ('STF-011', 'Sachini Perera', 'Teaching Assistant', 'School Ready', '076 381 4421', 'Active'),
-  ('STF-006', 'Ruwan Jayasena', 'Administrator', '—', '075 229 1840', 'On leave')
-ON CONFLICT (id) DO NOTHING;
