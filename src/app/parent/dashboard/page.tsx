@@ -182,23 +182,17 @@ export default function ParentDashboardPage() {
           setNextDueDate(earliestDue);
         }
 
-        // 4. Upcoming events
-        if (eventsRes.status === 'fulfilled' && Array.isArray(eventsRes.value)) {
-          const rows = eventsRes.value as Array<{
-            id?: string | number;
-            title?: string;
-            event_date?: string | null;
-            date?: string | null;
-            start_time?: string | null;
-            time?: string | null;
-            location?: string | null;
-          }>;
+                // 4. Upcoming events
+        if (
+          eventsRes.status === 'fulfilled' &&
+          eventsRes.value.success
+        ) {
           setUpcomingEvents(
-            rows.slice(0, 3).map((ev, i) => ({
-              id: String(ev.id ?? `ev-${i}`),
+            eventsRes.value.upcoming.slice(0, 3).map((ev) => ({
+              id: String(ev.id),
               title: ev.title ?? 'School Event',
-              date: formatDate(ev.event_date ?? ev.date),
-              time: ev.start_time ?? ev.time ?? 'TBD',
+              date: formatDate(ev.event_date),
+              time: ev.event_time ?? 'TBD',
               location: ev.location ?? 'Institute Campus',
             }))
           );
