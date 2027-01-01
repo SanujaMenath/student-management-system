@@ -19,9 +19,10 @@ const courseColors = [
 export default async function LearningManagementPage({
   searchParams,
 }: {
-  searchParams: Promise<{ child?: string }>;
+  searchParams: Promise<{ child?: string; q?: string }>;
 }) {
-  const { child: childId } = await searchParams;
+  const { child: childId, q } = await searchParams;
+  const query = q?.trim().toLowerCase() ?? '';
   const childrenResult = await getMyChildrenForLearning();
 
   if (!childrenResult.success) {
@@ -64,6 +65,15 @@ export default async function LearningManagementPage({
   for (const material of materialsResult.materials) {
     const subject = material.subject.trim();
     if (!subject) continue;
+    if (
+      query &&
+      !subject.toLowerCase().includes(query) &&
+      !material.title.toLowerCase().includes(query) &&
+      !(material.description?.toLowerCase().includes(query) ?? false) &&
+      !material.file_name.toLowerCase().includes(query)
+    ) {
+      continue;
+    }
 
     const subjectMaterials = materialsBySubject.get(subject) ?? [];
     subjectMaterials.push(material);
