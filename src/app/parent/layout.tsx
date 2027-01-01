@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   BarChart3,
   Bell,
@@ -17,7 +18,7 @@ import {
   Search,
   UserRound,
 } from "lucide-react";
-import { logout } from "@/actions/auth";
+import { getPortalUserSummary, logout } from "@/actions/auth";
 
 const navItems = [
   { label: "Dashboard", href: "/parent/dashboard", icon: LayoutDashboard },
@@ -34,12 +35,63 @@ const navItems = [
   { label: "Child profile", href: "/parent/child-profile", icon: UserRound },
 ];
 
+function getInitials(fullName: string): string {
+  const nameParts = fullName
+    .trim()
+    .split(/\s+/)
+    .filter((part) => part.length > 0);
+
+  if (nameParts.length === 0) return "PA";
+  if (nameParts.length === 1) return nameParts[0].charAt(0).toUpperCase();
+
+  return `${nameParts[0].charAt(0)}${nameParts[nameParts.length - 1].charAt(0)}`.toUpperCase();
+}
+
 export default function ParentLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [fullName, setFullName] = useState("Parent");
+  const [initials, setInitials] = useState("P");
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    getPortalUserSummary()
+      .then((summary) => {
+        if (!active) return;
+
+        const name = summary?.fullName?.trim() ?? "";
+        setFullName(name || "Parent");
+        setInitials(getInitials(name));
+        setUnreadCount(summary?.unreadNotifications ?? 0);
+      })
+      .catch(() => {
+        if (!active) return;
+        setFullName("Parent");
+        setInitials("P");
+        setUnreadCount(0);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    router.push(
+      query
+        ? `/parent/learning-management?q=${encodeURIComponent(query)}`
+        : "/parent/learning-management"
+    );
+  };
 
   return (
     <div className="flex min-h-screen bg-[#F5F8F7] font-sans text-[#374151]">
@@ -120,11 +172,11 @@ export default function ParentLayout({
             <div className="flex items-center justify-between rounded-[12px] border border-white/10 bg-white/5 p-3">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#187055] text-[12px] font-semibold text-white">
-                  PS
+                  {initials}
                 </div>
                 <div>
                   <div className="text-[14px] font-semibold leading-tight text-white">
-                    Parent account
+                    {fullName}
                   </div>
                   <div className="text-[12px] font-medium text-emerald-200/70">
                     Parent
@@ -139,29 +191,36 @@ export default function ParentLayout({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex min-h-[96px] items-center justify-between gap-4 border-b border-[#E5E7EB] bg-white px-6 lg:px-10">
-          <div className="flex w-full max-w-[512px] items-center gap-3 rounded-[12px] bg-[#F5F8F7] px-4 py-3">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex w-full max-w-[512px] items-center gap-3 rounded-[12px] border border-[#D8E4DF] bg-[#F5F8F7] px-4 py-3"
+          >
             <Search className="h-5 w-5 shrink-0 text-[#9CA3AF]" />
             <input
               type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Search learning resources..."
               aria-label="Search learning resources"
               className="w-full bg-transparent text-[14px] text-[#374151] placeholder:text-[#9CA3AF] outline-none"
             />
-          </div>
+          </form>
 
           <div className="flex shrink-0 items-center gap-5">
-            <button
-              type="button"
-              aria-label="View notifications"
+            <Link
+              href="/parent/announcements"
+              aria-label="View announcements and notifications"
               className="relative rounded-[12px] bg-[#F5F8F7] p-3 text-[#082F27] transition-colors hover:bg-[#E8F0EC]"
             >
               <Bell className="h-5 w-5 text-[#082F27]" />
-              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#EF4444] text-[12px] font-medium text-white">
-                2
-              </span>
-            </button>
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#EF4444] px-1 text-[12px] font-medium text-white">
+                  {unreadCount}
+                </span>
+              )}
+            </Link>
             <div className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-[#187055] text-[14px] font-semibold text-white">
-              P
+              {initials}
             </div>
           </div>
         </header>
