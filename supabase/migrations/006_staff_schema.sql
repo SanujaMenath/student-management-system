@@ -37,5 +37,39 @@ CREATE POLICY "Admins can modify staff"
       SELECT 1 FROM public.profiles
       WHERE profiles.id = auth.uid() AND profiles.role = 'admin'
     )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE profiles.id = auth.uid() AND profiles.role = 'admin'
+    )
   );
 
+DROP POLICY IF EXISTS "Admins can delete staff" ON public.staff;
+CREATE POLICY "Admins can delete staff"
+  ON public.staff FOR DELETE
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE profiles.id = auth.uid() AND profiles.role = 'admin'
+    )
+  );
+
+-- 5. Indexes
+CREATE INDEX IF NOT EXISTS idx_staff_status ON public.staff(status);
+
+-- 6. Auto-update updated_at timestamp
+CREATE OR REPLACE FUNCTION public.set_staff_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_staff_updated_at ON public.staff;
+CREATE TRIGGER trg_staff_updated_at
+  BEFORE UPDATE ON public.staff
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_staff_updated_at();
