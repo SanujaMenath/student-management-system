@@ -5,23 +5,45 @@ import {
   Droplet,
   GraduationCap,
   Mail,
-  Pencil,
   Phone,
   ShieldPlus,
   UserRound,
 } from 'lucide-react';
-import { getMyChildren } from '@/actions/children';
+import { getMyChildProgress, getMyChildren, type ChildProgressRecord } from '@/actions/children';
+import { getChildPhotoUrl } from '@/actions/child-profile';
+import ChildPhotoUploader from '@/components/parent/child-photo-uploader';
+import RequestUpdateButton from '@/components/parent/request-update-button';
 
-// Mock data: there are no attendance or progress tables yet
-const attendance = { present: 42, absent: 3, rate: 93 };
-
-const progress = [
-  { subject: 'English', level: 'Developing well', score: 78, color: 'bg-[#0C4A35]' },
-  { subject: 'Mathematics', level: 'Excellent', score: 90, color: 'bg-[#D28A20]' },
-  { subject: 'Environmental Studies', level: 'Developing well', score: 74, color: 'bg-[#4E7D9A]' },
-  { subject: 'General Knowledge', level: 'Good', score: 82, color: 'bg-[#A03C3C]' },
-  { subject: 'Art and Craft', level: 'Excellent', score: 95, color: 'bg-[#7D4E9A]' },
+// The five learning areas teachers record progress against (see staff.ts)
+const LEARNING_AREAS = [
+  'Language and literacy',
+  'Numeracy',
+  'Creative activities',
+  'Social development',
+  'Physical development',
 ];
+
+// The three progress levels teachers can choose. The bar length is a visual
+// guide for the level, not a numeric score.
+const LEVEL_STYLES: Record<string, { width: number; bar: string; badge: string }> = {
+  'Excellent progress': {
+    width: 100,
+    bar: 'bg-[#187055]',
+    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  'Developing well': {
+    width: 70,
+    bar: 'bg-[#D28A20]',
+    badge: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  'Needs reading support': {
+    width: 40,
+    bar: 'bg-[#A03C3C]',
+    badge: 'bg-red-50 text-red-600 border-red-200',
+  },
+};
+
+const NO_ALLERGY_WORDS = ['none', 'n/a', 'na', 'no', 'nil', '-', 'none recorded'];
 
 function calcAge(dob: string) {
   const b = new Date(dob);
@@ -30,6 +52,16 @@ function calcAge(dob: string) {
   if (now.getDate() < b.getDate()) months -= 1;
   return `${Math.floor(months / 12)} years ${months % 12} months`;
 }
+
+// A new account gets the placeholder name "New User" until it is edited.
+// Show "Not provided" instead of the placeholder.
+function cleanGuardianName(name?: string | null) {
+  const n = name?.trim();
+  return !n || n.toLowerCase() === 'new user' ? 'Not provided' : n;
+}
+
+const fmtDate = (d: string) =>
+  new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
@@ -76,6 +108,20 @@ export default async function ChildProfilePage({
   }
 
   const row = children.find((c) => c.id === childId) ?? children[0];
+  const photoUrl = await getChildPhotoUrl(row.id);
+
+  // Real learning progress: keep only the newest record for each learning area
+  const progressRows = await getMyChildProgress(row.id);
+  const latestByArea = new Map<string, ChildProgressRecord>();
+  for (const p of progressRows) {
+    if (!latestByArea.has(p.learning_area)) latestByArea.set(p.learning_area, p);
+  }
+  const extraAreas = [...latestByArea.keys()].filter((a) => !LEARNING_AREAS.includes(a));
+  const progressAreas = [...LEARNING_AREAS, ...extraAreas];
+
+  // The database stores text such as "None" when a child has no allergy
+  const rawAllergies = (row.allergies ?? '').trim();
+  const hasAllergy = rawAllergies !== '' && !NO_ALLERGY_WORDS.includes(rawAllergies.toLowerCase());
 
   const child = {
     firstName: row.first_name,
@@ -89,12 +135,12 @@ export default async function ChildProfilePage({
     room: row.classes?.room_number ?? '—',
     status: row.status,
     bloodGroup: row.blood_group ?? 'Not provided',
-    allergies: row.allergies ?? '',
+    allergies: hasAllergy ? rawAllergies : '',
     emergencyContact: row.emergency_contact,
     guardian: {
-      name: row.parent?.full_name ?? '—',
-      phone: row.parent?.phone ?? '—',
-      email: row.parent?.email ?? '—',
+      name: cleanGuardianName(row.parent?.full_name),
+      phone: row.parent?.phone?.trim() || 'Not provided',
+      email: row.parent?.email?.trim() || 'Not provided',
     },
   };
 
@@ -134,9 +180,7 @@ export default async function ChildProfilePage({
 
       {/* Profile header */}
       <section className="flex flex-col gap-5 rounded-[16px] bg-[#082F27] p-6 text-white sm:flex-row sm:items-center sm:p-8">
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#E5A93C] text-2xl font-extrabold text-slate-900">
-          {initials}
-        </div>
+        <ChildPhotoUploader studentId={row.id} photoUrl={photoUrl} initials={initials} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-2xl font-extrabold tracking-tight">
@@ -146,23 +190,11 @@ export default async function ChildProfilePage({
               {child.status}
             </span>
           </div>
-          <p className="mt-1 text-xs text-emerald-100/80">
-            Admission No: <span className="font-semibold text-white">{child.admissionNumber}</span>
-          </p>
-          <p className="mt-0.5 text-xs text-emerald-100/80">
-            {child.className} · {child.room} · {child.age}
-          </p>
         </div>
-        <button
-          type="button"
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-          Request update
-        </button>
+        <RequestUpdateButton studentId={row.id} childName={child.firstName} />
       </section>
 
-      {/* Allergy alert */}
+      {/* Allergy alert (only for a real allergy) */}
       {child.allergies && (
         <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
@@ -177,6 +209,7 @@ export default async function ChildProfilePage({
         <Card title="Personal information" icon={UserRound}>
           <InfoRow label="Full name" value={`${child.firstName} ${child.lastName}`} />
           <InfoRow label="Date of birth" value={formattedDob} />
+          <InfoRow label="Age" value={child.age} />
           <InfoRow label="Gender" value={child.gender} />
           <InfoRow label="Admission number" value={child.admissionNumber} />
         </Card>
@@ -199,51 +232,64 @@ export default async function ChildProfilePage({
 
         <Card title="Guardian & emergency contact" icon={Phone}>
           <InfoRow label="Guardian" value={child.guardian.name} />
-          <div className="flex items-center justify-between gap-4 border-b border-slate-50 py-2.5 text-xs">
-            <span className="flex items-center gap-1.5 text-slate-500"><Phone className="h-3.5 w-3.5" />Phone</span>
-            <span className="font-semibold">{child.guardian.phone}</span>
+          <div className="flex items-center justify-between gap-4 border-b border-[#E5E7EB] py-2.5 text-[14px]">
+            <span className="flex items-center gap-1.5 text-[#6B7280]"><Phone className="h-3.5 w-3.5" />Phone</span>
+            <span className="font-semibold text-[#082F27]">{child.guardian.phone}</span>
           </div>
-          <div className="flex items-center justify-between gap-4 border-b border-slate-50 py-2.5 text-xs">
-            <span className="flex items-center gap-1.5 text-slate-500"><Mail className="h-3.5 w-3.5" />Email</span>
-            <span className="font-semibold">{child.guardian.email}</span>
+          <div className="flex items-center justify-between gap-4 border-b border-[#E5E7EB] py-2.5 text-[14px]">
+            <span className="flex items-center gap-1.5 text-[#6B7280]"><Mail className="h-3.5 w-3.5" />Email</span>
+            <span className="font-semibold text-[#082F27]">{child.guardian.email}</span>
           </div>
           <InfoRow label="Emergency contact" value={child.emergencyContact} />
         </Card>
       </div>
 
-      {/* Attendance + progress (mock data for now) */}
+      {/* Attendance + progress */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {/* There is no attendance table yet, so no fake numbers are shown */}
         <Card title="Attendance this term" icon={CalendarCheck}>
-          <div className="text-4xl font-semibold text-[#187055]">{attendance.rate}%</div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F5F8F7]">
-            <div className="h-full rounded-full bg-[#187055]" style={{ width: `${attendance.rate}%` }} />
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 text-center text-[12px] font-medium">
-            <div className="rounded-[12px] bg-[#F5F8F7] border border-[#D8E4DF] p-3">
-              <div className="text-lg font-semibold text-[#187055]">{attendance.present}</div>
-              <div className="text-[#6B7280]">Days present</div>
-            </div>
-            <div className="rounded-[12px] bg-red-50 border border-red-200 p-3">
-              <div className="text-lg font-semibold text-[#EF4444]">{attendance.absent}</div>
-              <div className="text-[#6B7280]">Days absent</div>
-            </div>
+          <div className="rounded-[12px] border border-dashed border-[#B8D3C8] bg-[#F5F8F7] p-4 text-center text-[14px] text-[#6B7280]">
+            Attendance records will appear here once daily attendance is recorded.
           </div>
         </Card>
 
         <div className="lg:col-span-2">
           <Card title="Learning progress" icon={GraduationCap}>
             <div className="space-y-4">
-              {progress.map((p) => (
-                <div key={p.subject}>
-                  <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-900">{p.subject}</span>
-                    <span className="text-slate-400">{p.level}</span>
+              {progressAreas.map((area) => {
+                const record = latestByArea.get(area);
+                const style = record ? LEVEL_STYLES[record.progress_level] : undefined;
+                return (
+                  <div key={area}>
+                    <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                      <span className="font-semibold text-slate-900">{area}</span>
+                      {record ? (
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                            style?.badge ?? 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {record.progress_level}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Not assessed yet</span>
+                      )}
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${style?.bar ?? 'bg-slate-300'}`}
+                        style={{ width: `${record ? style?.width ?? 50 : 0}%` }}
+                      />
+                    </div>
+                    {record && (
+                      <p className="mt-1.5 text-[12px] text-[#6B7280]">
+                        {record.teacher_note ? `“${record.teacher_note}” · ` : ''}
+                        Updated {fmtDate(record.recorded_at)}
+                      </p>
+                    )}
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                    <div className={`h-full rounded-full ${p.color}`} style={{ width: `${p.score}%` }} />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
         </div>

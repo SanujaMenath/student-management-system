@@ -63,34 +63,85 @@ export default function StaffLearningMaterialsPage() {
 
   const latestClassRequestIdRef = useRef(0);
 
-  const loadMaterialsForClass = useCallback(async (classId: number) => {
-    const requestId = ++latestClassRequestIdRef.current;
-    setIsClassLoading(true);
+  const loadMaterialsForClass = useCallback(
+    async (
+      classId: number
+    ): Promise<{ ok: boolean; stale?: boolean; error?: string }> => {
+      const requestId = ++latestClassRequestIdRef.current;
+      setIsClassLoading(true);
+      setErrorMessage(null);
+      setErrorType(null);
 
-    const res = await getStaffLearningMaterials({ classId });
+      try {
+        const res = await getStaffLearningMaterials({ classId });
 
-    if (requestId !== latestClassRequestIdRef.current) {
-      return;
-    }
+        if (requestId !== latestClassRequestIdRef.current) {
+          return { ok: false, stale: true };
+        }
 
-    if (res.success) {
-      setMaterials(res.materials);
-    } else {
-      setErrorMessage(res.error || 'Failed to load learning materials.');
-    }
-    setIsClassLoading(false);
+        if (res.success) {
+          setMaterials(res.materials);
+          setErrorMessage(null);
+          setErrorType(null);
+          return { ok: true };
+        } else {
+          const message = res.error || 'Failed to load learning materials.';
+          setMaterials([]);
+          setErrorMessage(message);
+          setErrorType('error');
+          return { ok: false, error: message };
+        }
+      } catch (err) {
+        if (requestId !== latestClassRequestIdRef.current) {
+          return { ok: false, stale: true };
+        }
+        const message =
+          err instanceof Error ? err.message : 'Failed to load learning materials.';
+        setMaterials([]);
+        setErrorMessage(message);
+        setErrorType('error');
+        return { ok: false, error: message };
+      } finally {
+        if (requestId === latestClassRequestIdRef.current) {
+          setIsClassLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  const handleCloseUploadModal = useCallback(() => {
+    setIsUploadModalOpen(false);
   }, []);
 
-  const handleUploadSuccess = async (targetClassId: number) => {
-    if (targetClassId !== activeClassId) {
-      setActiveClassId(targetClassId);
-    }
-    await loadMaterialsForClass(targetClassId);
-    setActionFeedback({
-      type: 'success',
-      message: 'Learning material uploaded successfully.',
-    });
-  };
+  const handleCloseDeleteModal = useCallback(() => {
+    setMaterialToDelete(null);
+  }, []);
+
+  const handleUploadSuccess = useCallback(
+    async (targetClassId: number) => {
+      if (targetClassId !== activeClassId) {
+        setActiveClassId(targetClassId);
+      }
+      const refreshResult = await loadMaterialsForClass(targetClassId);
+      if (refreshResult.stale) {
+        return;
+      }
+      if (refreshResult.ok) {
+        setActionFeedback({
+          type: 'success',
+          message: 'Learning material uploaded successfully.',
+        });
+      } else {
+        setActionFeedback({
+          type: 'warning',
+          message:
+            'Learning material was uploaded successfully, but refreshing the material list failed. Please retry.',
+        });
+      }
+    },
+    [activeClassId, loadMaterialsForClass]
+  );
 
   const handleDownload = async (material: LearningMaterialItem) => {
     if (downloadingId) return;
@@ -137,20 +188,28 @@ export default function StaffLearningMaterialsPage() {
           message: res.error || 'Failed to delete learning material.',
         });
       } else {
+        const deletedTitle = materialToDelete.title;
+        setMaterialToDelete(null);
+        const refreshResult = activeClassId
+          ? await loadMaterialsForClass(activeClassId)
+          : { ok: true };
         if (res.warning) {
           setActionFeedback({
             type: 'warning',
-            message: res.warning,
+            message: refreshResult.ok || refreshResult.stale
+              ? res.warning
+              : `${res.warning} Refreshing the material list also failed; please retry.`,
+          });
+        } else if (!refreshResult.ok && !refreshResult.stale) {
+          setActionFeedback({
+            type: 'warning',
+            message: `"${deletedTitle}" was deleted, but refreshing the material list failed. Please retry.`,
           });
         } else {
           setActionFeedback({
             type: 'success',
-            message: `"${materialToDelete.title}" was permanently deleted.`,
+            message: `"${deletedTitle}" was permanently deleted.`,
           });
-        }
-        setMaterialToDelete(null);
-        if (activeClassId) {
-          await loadMaterialsForClass(activeClassId);
         }
       }
     } catch (err) {
@@ -204,8 +263,12 @@ export default function StaffLearningMaterialsPage() {
 
       if (matRes.success) {
         setMaterials(matRes.materials);
+        setErrorMessage(null);
+        setErrorType(null);
       } else {
+        setMaterials([]);
         setErrorMessage(matRes.error || 'Failed to load learning materials.');
+        setErrorType('error');
       }
       setIsLoading(false);
     }
@@ -460,7 +523,7 @@ export default function StaffLearningMaterialsPage() {
       {isUploadModalOpen && (
         <UploadMaterialModal
           isOpen={isUploadModalOpen}
-          onClose={() => setIsUploadModalOpen(false)}
+          onClose={handleCloseUploadModal}
           assignedClasses={assignedClasses}
           activeClassId={activeClassId}
           onUploadSuccess={handleUploadSuccess}
@@ -472,7 +535,7 @@ export default function StaffLearningMaterialsPage() {
         isOpen={Boolean(materialToDelete)}
         material={materialToDelete}
         isDeleting={isDeleting}
-        onClose={() => setMaterialToDelete(null)}
+        onClose={handleCloseDeleteModal}
         onConfirmDelete={handleDeleteConfirm}
       />
     </div>

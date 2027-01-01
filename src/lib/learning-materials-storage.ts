@@ -26,6 +26,10 @@ export interface StorageSignedUrlResult {
   error: string | null;
 }
 
+export interface SignedUrlOptions {
+  download?: string | boolean;
+}
+
 /**
  * Parameters required to upload a learning material file
  */
@@ -175,7 +179,8 @@ export async function deleteLearningMaterialFile(
 export async function getLearningMaterialSignedUrl(
   supabase: SupabaseClient,
   storagePath: string,
-  expiresInSeconds: number = DEFAULT_SIGNED_URL_EXPIRY_SECONDS
+  expiresInSeconds: number = DEFAULT_SIGNED_URL_EXPIRY_SECONDS,
+  options?: SignedUrlOptions
 ): Promise<StorageSignedUrlResult> {
   if (!storagePath || storagePath.trim() === '') {
     return {
@@ -185,9 +190,11 @@ export async function getLearningMaterialSignedUrl(
   }
 
   try {
+    const createOptions =
+      options?.download !== undefined ? { download: options.download } : undefined;
     const { data, error } = await supabase.storage
       .from(LEARNING_MATERIALS_BUCKET)
-      .createSignedUrl(storagePath, expiresInSeconds);
+      .createSignedUrl(storagePath, expiresInSeconds, createOptions);
 
     if (error || !data?.signedUrl) {
       return {
