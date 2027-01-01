@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { getAuthenticatedStaffContext as getStaffContext } from '@/lib/auth/guards';
+import { escapePostgrestFilterPattern } from '@/lib/supabase/filter-utils';
+import { createClient } from '@/lib/supabase/server';
 import {
   escapePostgrestFilterPattern,
   isValidUuid,
@@ -18,6 +20,10 @@ import type {
   LearningMaterialActionResult,
   SignedUrlResult,
 } from '@/types/learning-materials';
+import type {
+  ParentLearningMaterial,
+  ParentLearningMaterialsResult,
+} from '@/types/parent-learning-management';
 
 /**
  * Information about a class assigned to a staff member
@@ -452,6 +458,236 @@ export async function getStaffLearningMaterials(
     success: true,
     materials: mappedMaterials,
     error: null,
+  };
+}
+
+export async function getParentLearningMaterials(
+  childId: string
+): Promise<ParentLearningMaterialsResult> {
+  if (!childId.trim()) {
+    return {
+      success: false,
+      error: 'A child must be selected to load learning materials.',
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      success: false,
+      error: 'Authentication required. Please log in to view learning materials.',
+    };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    return {
+      success: false,
+      error: `Failed to verify parent account: ${profileError.message}`,
+    };
+  }
+
+  if (!profile || profile.role !== 'parent') {
+    return {
+      success: false,
+      error: 'Access denied. Only parent accounts can view learning materials.',
+    };
+  }
+
+  const { data: child, error: childError } = await supabase
+    .from('students')
+    .select('class_id')
+    .eq('id', childId)
+    .eq('parent_id', user.id)
+    .maybeSingle();
+
+  if (childError) {
+    return {
+      success: false,
+      error: `Failed to verify child access: ${childError.message}`,
+    };
+  }
+
+  if (!child) {
+    return {
+      success: false,
+      error: 'The selected child was not found or is not linked to your account.',
+    };
+  }
+
+  if (child.class_id === null) {
+    return { success: true, materials: [] };
+  }
+
+  const { data, error } = await supabase
+    .from('learning_materials')
+    .select(`
+      id,
+      title,
+      description,
+      subject,
+      class_id,
+      file_name,
+      file_size,
+      file_type,
+      created_at,
+      classes:class_id ( name )
+    `)
+    .eq('class_id', child.class_id)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    if (error.code === '42P01' || error.message.includes('does not exist')) {
+      return {
+        success: false,
+        error:
+          'Database schema configuration error: table "learning_materials" does not exist. Please apply migration 010_staff_learning_management.sql to your Supabase project.',
+      };
+    }
+    return {
+      success: false,
+      error: `Failed to retrieve learning materials: ${error.message}`,
+    };
+  }
+
+  interface ParentMaterialRow {
+    id: string;
+    title: string;
+    description: string | null;
+    subject: string;
+    class_id: number | string;
+    file_name: string;
+    file_size: number | string;
+    file_type: LearningMaterialFileType;
+    created_at: string;
+    classes: { name: string } | null;
+  }
+
+  const materials: ParentLearningMaterial[] = (
+    (data ?? []) as unknown as ParentMaterialRow[]
+  ).map((row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    subject: row.subject,
+    class_id: Number(row.class_id),
+    file_name: row.file_name,
+    file_size: Number(row.file_size),
+    file_type: row.file_type,
+    created_at: row.created_at,
+    class_name: row.classes?.name ?? null,
+  }));
+
+  return {
+    success: true,
+    materials,
+  };
+}
+
+export async function getParentMaterialDownloadUrl(
+  materialId: string
+): Promise<SignedUrlResult> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(materialId)) {
+    return {
+      signedUrl: null,
+      error: 'A valid learning material ID is required.',
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      signedUrl: null,
+      error: 'Authentication required. Please log in to download learning materials.',
+    };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    return {
+      signedUrl: null,
+      error: `Failed to verify parent account: ${profileError.message}`,
+    };
+  }
+
+  if (!profile || profile.role !== 'parent') {
+    return {
+      signedUrl: null,
+      error: 'Access denied. Only parent accounts can download learning materials.',
+    };
+  }
+
+  const { data: material, error: materialError } = await supabase
+    .from('learning_materials')
+    .select('class_id, storage_path')
+    .eq('id', materialId)
+    .maybeSingle();
+
+  if (materialError) {
+    return {
+      signedUrl: null,
+      error: `Failed to retrieve learning material: ${materialError.message}`,
+    };
+  }
+
+  if (!material) {
+    return {
+      signedUrl: null,
+      error: 'Learning material not found or unavailable.',
+    };
+  }
+
+  const { data: enrollment, error: enrollmentError } = await supabase
+    .from('students')
+    .select('id')
+    .eq('parent_id', user.id)
+    .eq('class_id', material.class_id)
+    .limit(1)
+    .maybeSingle();
+
+  if (enrollmentError) {
+    return {
+      signedUrl: null,
+      error: `Failed to verify class access: ${enrollmentError.message}`,
+    };
+  }
+
+  if (!enrollment) {
+    return {
+      signedUrl: null,
+      error: 'Access denied. This material is not available to your children.',
+    };
+  }
+
+  const result = await getLearningMaterialSignedUrl(
+    supabase,
+    material.storage_path,
+    3600
+  );
+
+  return {
+    signedUrl: result.signedUrl,
+    error: result.error || undefined,
   };
 }
 
