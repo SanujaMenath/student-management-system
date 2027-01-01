@@ -123,6 +123,53 @@ function validateIncidentDate(dateStr: string): { valid: boolean; error?: string
   return { valid: true };
 }
 
+async function hasExpectedIncidentAttachmentContent(
+  file: File,
+  canonicalMime: string
+): Promise<boolean> {
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const startsWith = (...signature: number[]) =>
+      signature.every((byte, index) => bytes[index] === byte);
+
+    switch (canonicalMime) {
+      case 'application/pdf':
+        return new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-';
+      case 'image/jpeg':
+        return startsWith(0xff, 0xd8, 0xff);
+      case 'image/png':
+        return startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+      case 'image/webp':
+        return (
+          bytes.length >= 12 &&
+          new TextDecoder().decode(bytes.slice(0, 4)) === 'RIFF' &&
+          new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP'
+        );
+      case 'application/msword':
+        return startsWith(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
+      case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': {
+        if (!startsWith(0x50, 0x4b, 0x03, 0x04)) return false;
+        const zipDirectory = new TextDecoder().decode(bytes);
+        return zipDirectory.includes('[Content_Types].xml') && zipDirectory.includes('word/');
+      }
+      default:
+        return false;
+    }
+  } catch (error) {
+    console.error('Incident attachment content validation failed:', error);
+    return false;
+  }
+}
+
+function isNotificationsTableUnavailable(error: { code?: string; message?: string }): boolean {
+  const message = (error.message || '').toLowerCase();
+  return (
+    error.code === '42P01' ||
+    (message.includes('notifications') &&
+      (message.includes('does not exist') || message.includes('could not find the table')))
+  );
+}
+
 /**
  * Resolves the authenticated staff context and their assigned classes.
  *
@@ -134,6 +181,18 @@ function validateIncidentDate(dateStr: string): { valid: boolean; error?: string
  */
 async function getAuthenticatedStaffContext() {
   return getStaffContext('perform communication operations');
+}
+
+function safeStaffContextError(
+  error: string,
+  status: number,
+  operation: string
+): string {
+  if (status >= 500) {
+    console.error(`Staff communication authorization/context failure while attempting to ${operation}:`, error);
+    return `Unable to ${operation} right now. Please try again.`;
+  }
+  return error;
 }
 
 /**
@@ -149,7 +208,7 @@ export async function getStaffAnnouncements(filter?: {
     return {
       success: false,
       announcements: [],
-      error: context.error,
+      error: safeStaffContextError(context.error, context.status, 'load announcements'),
     };
   }
 
@@ -163,12 +222,10 @@ export async function getStaffAnnouncements(filter?: {
       .order('is_important', { ascending: false })
       .order('published_at', { ascending: false });
 
-    // Optional category filter
     if (filter?.category && filter.category !== 'all') {
       query = query.eq('category', filter.category);
     }
 
-    // Optional search term filter across title and content (safely quoted and escaped)
     if (filter?.search?.trim()) {
       const pattern = escapePostgrestFilterPattern(filter.search.trim());
       query = query.or(`title.ilike.${pattern},content.ilike.${pattern}`);
@@ -177,10 +234,11 @@ export async function getStaffAnnouncements(filter?: {
     const { data, error } = await query;
 
     if (error) {
+      console.error('Failed to load staff announcements:', error);
       return {
         success: false,
         announcements: [],
-        error: `Failed to load announcements: ${error.message}`,
+        error: 'Unable to load announcements right now. Please try again.',
       };
     }
 
@@ -201,10 +259,11 @@ export async function getStaffAnnouncements(filter?: {
       announcements: staffAnnouncements,
     };
   } catch (err) {
+    console.error('Unexpected error while loading staff announcements:', err);
     return {
       success: false,
       announcements: [],
-      error: err instanceof Error ? err.message : 'An unexpected error occurred while fetching announcements.',
+      error: 'Unable to load announcements right now. Please try again.',
     };
   }
 }
@@ -222,7 +281,7 @@ export async function getStaffNotices(filter?: {
     return {
       success: false,
       notices: [],
-      error: context.error,
+      error: safeStaffContextError(context.error, context.status, 'load notices'),
     };
   }
 
@@ -250,10 +309,11 @@ export async function getStaffNotices(filter?: {
     const { data, error } = await query;
 
     if (error) {
+      console.error('Failed to load staff notices:', error);
       return {
         success: false,
         notices: [],
-        error: `Failed to load notices: ${error.message}`,
+        error: 'Unable to load notices right now. Please try again.',
       };
     }
 
@@ -273,10 +333,11 @@ export async function getStaffNotices(filter?: {
       notices: staffNotices,
     };
   } catch (err) {
+    console.error('Unexpected error while loading staff notices:', err);
     return {
       success: false,
       notices: [],
-      error: err instanceof Error ? err.message : 'An unexpected error occurred while fetching notices.',
+      error: 'Unable to load notices right now. Please try again.',
     };
   }
 }
@@ -311,18 +372,21 @@ export async function getStaffNotifications(): Promise<GetStaffNotificationsResp
 
     if (error) {
       // Graceful fallback for unapplied migration (Postgres 42P01: relation does not exist)
-      if (error.code === '42P01' || error.message?.includes('relation "public.notifications" does not exist')) {
+      if (isNotificationsTableUnavailable(error)) {
         return {
-          success: true,
+          success: false,
           notifications: [],
           unreadCount: 0,
+          unavailable: true,
+          error: 'Notifications are currently unavailable. Please try again later.',
         };
       }
+      console.error('Failed to load staff notifications:', error);
       return {
         success: false,
         notifications: [],
         unreadCount: 0,
-        error: `Failed to load notifications: ${error.message}`,
+        error: 'Unable to load notifications right now. Please try again.',
       };
     }
 
@@ -345,12 +409,49 @@ export async function getStaffNotifications(): Promise<GetStaffNotificationsResp
       unreadCount,
     };
   } catch (err) {
+    console.error('Unexpected error while loading staff notifications:', err);
     return {
       success: false,
       notifications: [],
       unreadCount: 0,
-      error: err instanceof Error ? err.message : 'An unexpected error occurred while loading notifications.',
+      error: 'Unable to load notifications right now. Please try again.',
     };
+  }
+}
+
+/** Returns the unread notification count for the authenticated user. */
+export async function getStaffUnreadNotificationCount(): Promise<{
+  success: boolean;
+  unreadCount: number;
+  unavailable?: boolean;
+}> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) return { success: false, unreadCount: 0 };
+
+  try {
+    const { count, error } = await supabase
+      .from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .eq('is_read', false);
+
+    if (error) {
+      if (isNotificationsTableUnavailable(error)) {
+        return { success: false, unreadCount: 0, unavailable: true };
+      }
+      console.error('Failed to count staff notifications:', error);
+      return { success: false, unreadCount: 0 };
+    }
+
+    return { success: true, unreadCount: count ?? 0 };
+  } catch (err) {
+    console.error('Unexpected error while counting staff notifications:', err);
+    return { success: false, unreadCount: 0 };
   }
 }
 
@@ -371,26 +472,40 @@ export async function markNotificationAsRead(
     return { success: false, error: 'Authentication required.' };
   }
 
+  if (typeof notificationId !== 'string' || !isValidUuid(notificationId)) {
+    return { success: false, error: 'Invalid notification ID.' };
+  }
+  const normalizedNotificationId = notificationId.trim();
+
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('notifications')
       .update({ is_read: true })
-      .eq('id', notificationId)
-      .eq('user_id', user.id);
+      .eq('id', normalizedNotificationId)
+      .eq('user_id', user.id)
+      .select('id')
+      .maybeSingle();
 
     if (error) {
-      if (error.code === '42P01') {
-        return { success: true };
+      if (isNotificationsTableUnavailable(error)) {
+        return { success: false, error: 'Notifications are currently unavailable. Please try again later.' };
       }
-      return { success: false, error: error.message };
+      console.error('Failed to mark staff notification as read:', error);
+      return { success: false, error: 'Unable to update the notification right now. Please try again.' };
+    }
+
+    if (!data) {
+      return { success: false, error: 'Notification was not found or is no longer available.' };
     }
 
     revalidatePath('/staff/communication');
+    revalidatePath('/staff');
     return { success: true };
   } catch (err) {
+    console.error('Unexpected error while marking staff notification as read:', err);
     return {
       success: false,
-      error: err instanceof Error ? err.message : 'Failed to update notification.',
+      error: 'Unable to update the notification right now. Please try again.',
     };
   }
 }
@@ -421,18 +536,20 @@ export async function markAllNotificationsAsRead(): Promise<{
       .eq('is_read', false);
 
     if (error) {
-      if (error.code === '42P01') {
-        return { success: true };
+      if (isNotificationsTableUnavailable(error)) {
+        return { success: false, error: 'Notifications are currently unavailable. Please try again later.' };
       }
-      return { success: false, error: error.message };
+      console.error('Failed to mark all staff notifications as read:', error);
+      return { success: false, error: 'Unable to update notifications right now. Please try again.' };
     }
 
     revalidatePath('/staff/communication');
     return { success: true };
   } catch (err) {
+    console.error('Unexpected error while marking all staff notifications as read:', err);
     return {
       success: false,
-      error: err instanceof Error ? err.message : 'Failed to update notifications.',
+      error: 'Unable to update notifications right now. Please try again.',
     };
   }
 }
@@ -447,7 +564,7 @@ export async function getStaffAssignedStudentsForIncidents(): Promise<GetAssigne
     return {
       success: false,
       students: [],
-      error: context.error,
+      error: safeStaffContextError(context.error, context.status, 'load assigned students'),
     };
   }
 
@@ -471,10 +588,11 @@ export async function getStaffAssignedStudentsForIncidents(): Promise<GetAssigne
       .order('first_name', { ascending: true });
 
     if (studentsError) {
+      console.error('Failed to load students for staff incident reporting:', studentsError);
       return {
         success: false,
         students: [],
-        error: `Failed to load students: ${studentsError.message}`,
+        error: 'Unable to load assigned students right now. Please try again.',
       };
     }
 
@@ -493,10 +611,11 @@ export async function getStaffAssignedStudentsForIncidents(): Promise<GetAssigne
       students: studentOptions,
     };
   } catch (err) {
+    console.error('Unexpected error while loading students for staff incident reporting:', err);
     return {
       success: false,
       students: [],
-      error: err instanceof Error ? err.message : 'Failed to load students for incident reporting.',
+      error: 'Unable to load assigned students right now. Please try again.',
     };
   }
 }
@@ -513,23 +632,41 @@ export async function submitIncidentReport(
   if ('error' in context) {
     return {
       success: false,
-      error: context.error,
+      error: safeStaffContextError(context.error, context.status, 'submit the incident report'),
     };
   }
 
   const { supabase, user, staff, classes } = context;
-
-  // Extract Form Fields
-  const studentId = (formData.get('studentId') as string || '').trim();
-  const classIdRaw = (formData.get('classId') as string || '').trim();
-  const incidentDate = (formData.get('incidentDate') as string || '').trim();
-  const incidentTypeRaw = (formData.get('incidentType') as string || '').trim();
-  const description = (formData.get('description') as string || '').trim();
-  const actionTaken = (formData.get('actionTaken') as string || '').trim();
-  const attachment = formData.get('attachment') as File | null;
-
-  // Field validation dictionary
   const fieldErrors: Record<string, string> = {};
+
+  const readTextField = (name: string, required: boolean): string => {
+    const value = formData.get(name);
+    if (value === null && !required) return '';
+    if (typeof value !== 'string') {
+      fieldErrors[name] = required ? 'This field is required.' : 'Invalid field value.';
+      return '';
+    }
+    return value.trim();
+  };
+
+  const studentId = readTextField('studentId', true);
+  const classIdRaw = readTextField('classId', true);
+  const incidentDate = readTextField('incidentDate', true);
+  const incidentTypeRaw = readTextField('incidentType', true);
+  const description = readTextField('description', true);
+  const actionTaken = readTextField('actionTaken', false);
+
+  const attachmentValue = formData.get('attachment');
+  let attachment: File | null = null;
+  if (typeof File !== 'undefined' && attachmentValue instanceof File) {
+    if (attachmentValue.size === 0 && attachmentValue.name === '') {
+      attachment = null;
+    } else {
+      attachment = attachmentValue;
+    }
+  } else if (attachmentValue !== null) {
+    fieldErrors.attachment = 'Invalid attachment value. Please select a supported file.';
+  }
 
   // 1. Student ID validation
   const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -574,17 +711,26 @@ export async function submitIncidentReport(
   }
 
   // 7. Optional Attachment Validation
-  const hasAttachment = attachment && attachment.size > 0 && attachment.name;
   let canonicalMime: string | null = null;
-  if (hasAttachment) {
-    if (attachment.size > MAX_INCIDENT_ATTACHMENT_SIZE) {
+  if (attachment !== null) {
+    if (attachment.size <= 0 || !attachment.name) {
+      fieldErrors.attachment = 'The selected attachment is empty. Please choose a valid file.';
+    } else if (attachment.size > MAX_INCIDENT_ATTACHMENT_SIZE) {
       fieldErrors.attachment = 'Attachment file size exceeds the 10 MB limit.';
     } else {
       const mimeResult = resolveIncidentAttachmentMimeType(attachment.name, attachment.type);
       if (!mimeResult.valid || !mimeResult.canonicalMime) {
         fieldErrors.attachment = mimeResult.error || 'Unsupported attachment file format.';
       } else {
-        canonicalMime = mimeResult.canonicalMime;
+        const contentMatches = await hasExpectedIncidentAttachmentContent(
+          attachment,
+          mimeResult.canonicalMime
+        );
+        if (!contentMatches) {
+          fieldErrors.attachment = 'The file contents do not match a supported attachment format.';
+        } else {
+          canonicalMime = mimeResult.canonicalMime;
+        }
       }
     }
   }
@@ -615,9 +761,10 @@ export async function submitIncidentReport(
     .maybeSingle();
 
   if (studentError || !studentRecord) {
+    if (studentError) console.error('Failed to verify incident report student:', studentError);
     return {
       success: false,
-      error: 'The selected student is not enrolled in this class or could not be verified.',
+      error: 'The selected student could not be verified for this class. Please try again.',
     };
   }
 
@@ -633,7 +780,7 @@ export async function submitIncidentReport(
   let attachmentFileName: string | null = null;
   let attachmentFileSize: number | null = null;
 
-  if (hasAttachment && canonicalMime) {
+  if (attachment !== null && canonicalMime) {
     const uploadResult = await uploadIncidentAttachmentFile({
       supabase,
       reporterProfileId: user.id,
@@ -643,9 +790,10 @@ export async function submitIncidentReport(
     });
 
     if (!uploadResult.success || !uploadResult.storagePath) {
+      console.error('Failed to upload incident attachment:', uploadResult.error);
       return {
         success: false,
-        error: uploadResult.error || 'Failed to upload attachment file.',
+        error: 'Unable to upload the attachment. Please try again or choose another file.',
       };
     }
 
@@ -679,9 +827,17 @@ export async function submitIncidentReport(
       .single();
 
     if (insertError) {
+      console.error('Failed to save incident report:', insertError);
       // Atomic rollback: Delete uploaded storage file if database insert failed
       if (uploadedStoragePath) {
-        await deleteIncidentAttachmentFile(supabase, uploadedStoragePath);
+        try {
+          const rollback = await deleteIncidentAttachmentFile(supabase, uploadedStoragePath);
+          if (!rollback.success) {
+            console.error('Failed to clean up incident attachment after report insert failure:', rollback.error);
+          }
+        } catch (rollbackError) {
+          console.error('Unexpected incident attachment cleanup failure after report insert failure:', rollbackError);
+        }
       }
 
       if (insertError.code === '42P01') {
@@ -693,7 +849,7 @@ export async function submitIncidentReport(
 
       return {
         success: false,
-        error: `Failed to save incident report: ${insertError.message}`,
+        error: 'Unable to submit the incident report right now. Please try again.',
       };
     }
 
@@ -756,12 +912,20 @@ export async function submitIncidentReport(
       data: formattedReport,
     };
   } catch (err) {
+    console.error('Unexpected error while saving incident report:', err);
     if (uploadedStoragePath) {
-      await deleteIncidentAttachmentFile(supabase, uploadedStoragePath);
+      try {
+        const rollback = await deleteIncidentAttachmentFile(supabase, uploadedStoragePath);
+        if (!rollback.success) {
+          console.error('Failed to clean up incident attachment after unexpected report failure:', rollback.error);
+        }
+      } catch (rollbackError) {
+        console.error('Unexpected incident attachment cleanup failure after report error:', rollbackError);
+      }
     }
     return {
       success: false,
-      error: err instanceof Error ? err.message : 'An unexpected error occurred while saving the incident report.',
+      error: 'Unable to submit the incident report right now. Please try again.',
     };
   }
 }
@@ -776,7 +940,7 @@ export async function getStaffIncidentReports(): Promise<GetStaffIncidentReports
     return {
       success: false,
       reports: [],
-      error: context.error,
+      error: safeStaffContextError(context.error, context.status, 'load incident history'),
     };
   }
 
@@ -817,10 +981,11 @@ export async function getStaffIncidentReports(): Promise<GetStaffIncidentReports
           reports: [],
         };
       }
+      console.error('Failed to load staff incident reports:', error);
       return {
         success: false,
         reports: [],
-        error: `Failed to load incident reports: ${error.message}`,
+        error: 'Unable to load incident history right now. Please try again.',
       };
     }
 
@@ -858,10 +1023,11 @@ export async function getStaffIncidentReports(): Promise<GetStaffIncidentReports
       reports,
     };
   } catch (err) {
+    console.error('Unexpected error while loading staff incident reports:', err);
     return {
       success: false,
       reports: [],
-      error: err instanceof Error ? err.message : 'An unexpected error occurred while fetching incident reports.',
+      error: 'Unable to load incident history right now. Please try again.',
     };
   }
 }
@@ -888,67 +1054,88 @@ export async function getIncidentAttachmentDownloadUrl(
     };
   }
 
-  // Retrieve user role
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  // Retrieve report metadata
-  const { data: report, error: reportError } = await supabase
-    .from('incident_reports')
-    .select('id, reporter_profile_id, attachment_path, attachment_name')
-    .eq('id', reportId)
-    .maybeSingle();
-
-  if (reportError || !report) {
+  if (typeof reportId !== 'string' || !isValidUuid(reportId)) {
     return {
       success: false,
       signedUrl: null,
-      error: 'Incident report not found.',
+      error: 'Invalid incident report ID.',
     };
   }
+  const normalizedReportId = reportId.trim();
 
-  // Authorization check: User must be either the reporting staff or an administrator
-  const isReporter = report.reporter_profile_id === user.id;
-  const isAdmin = profile?.role === 'admin';
+  try {
+    // Retrieve user role
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (profileError) console.error('Failed to retrieve profile for incident attachment access:', profileError);
 
-  if (!isReporter && !isAdmin) {
+    // Retrieve report metadata
+    const { data: report, error: reportError } = await supabase
+      .from('incident_reports')
+      .select('id, reporter_profile_id, attachment_path, attachment_name')
+      .eq('id', normalizedReportId)
+      .maybeSingle();
+
+    if (reportError || !report) {
+      if (reportError) console.error('Failed to retrieve incident report for attachment download:', reportError);
+      return {
+        success: false,
+        signedUrl: null,
+        error: 'Incident report not found.',
+      };
+    }
+
+    // Authorization check: User must be either the reporting staff or an administrator
+    const isReporter = report.reporter_profile_id === user.id;
+    const isAdmin = profile?.role === 'admin';
+
+    if (!isReporter && !isAdmin) {
+      return {
+        success: false,
+        signedUrl: null,
+        error: 'Unauthorized: You do not have permission to view this attachment.',
+      };
+    }
+
+    if (!report.attachment_path) {
+      return {
+        success: false,
+        signedUrl: null,
+        error: 'This incident report does not contain an attachment.',
+      };
+    }
+
+    const result = await getIncidentAttachmentSignedUrl(
+      supabase,
+      report.attachment_path,
+      3600
+    );
+
+    if (!result.signedUrl) {
+      console.error('Failed to generate incident attachment signed URL:', result.error);
+      return {
+        success: false,
+        signedUrl: null,
+        error: 'Unable to prepare the attachment download right now. Please try again.',
+      };
+    }
+
+    return {
+      success: true,
+      signedUrl: result.signedUrl,
+      fileName: report.attachment_name,
+    };
+  } catch (error) {
+    console.error('Unexpected error while preparing incident attachment download:', error);
     return {
       success: false,
       signedUrl: null,
-      error: 'Unauthorized: You do not have permission to view this attachment.',
+      error: 'Unable to prepare the attachment download right now. Please try again.',
     };
   }
-
-  if (!report.attachment_path) {
-    return {
-      success: false,
-      signedUrl: null,
-      error: 'This incident report does not contain an attachment.',
-    };
-  }
-
-  const result = await getIncidentAttachmentSignedUrl(
-    supabase,
-    report.attachment_path,
-    3600
-  );
-
-  if (!result.signedUrl) {
-    return {
-      success: false,
-      signedUrl: null,
-      error: result.error || 'Failed to generate signed download URL.',
-    };
-  }
-
-  return {
-    success: true,
-    signedUrl: result.signedUrl,
-    fileName: report.attachment_name,
-  };
 }
 
 /**
