@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -13,22 +13,32 @@ import {
   Receipt,
   XCircle,
 } from "lucide-react";
-import { lookupStudentInvoice } from "@/actions/payments";
+import {
+  lookupStudentInvoice,
+  type InvoiceLookupResponse,
+} from "@/actions/payments";
 import { createStripeCheckoutSession, verifyAndMarkInvoicePaid } from "@/actions/stripe";
 
-export default function PaymentsPage() {
+interface PaymentDataState {
+  student: NonNullable<InvoiceLookupResponse["student"]>;
+  invoice: NonNullable<InvoiceLookupResponse["invoice"]>;
+}
+
+function PaymentsContent() {
   const searchParams = useSearchParams();
   const paymentStatus = searchParams.get("status");
   const paidInvoiceNo = searchParams.get("invoice_no");
+  const sessionId = searchParams.get("session_id");
 
   const [admissionIndex, setAdmissionIndex] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [paymentData, setPaymentData] = useState<{
-    student: any;
-    invoice: any;
-  } | null>(null);
+  const [paymentData, setPaymentData] = useState<PaymentDataState | null>(null);
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [verificationState, setVerificationState] = useState<{
+    status: "idle" | "verifying" | "verified" | "failed";
+    error?: string;
+  }>({ status: "idle" });
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,10 +50,10 @@ export default function PaymentsPage() {
 
     try {
       const res = await lookupStudentInvoice(admissionIndex);
-      if (res.error) {
-        setErrorMsg(res.error);
+      if (res.error || !res.student || !res.invoice) {
+        setErrorMsg(res.error ?? "Unable to locate pending invoice.");
       } else {
-        setPaymentData(res as any);
+        setPaymentData({ student: res.student, invoice: res.invoice });
       }
     } catch {
       setErrorMsg("Failed to fetch invoice. Please verify connection.");
@@ -52,10 +62,43 @@ export default function PaymentsPage() {
     }
   };
   useEffect(() => {
-    if (paymentStatus === "success" && paidInvoiceNo) {
-      verifyAndMarkInvoicePaid(paidInvoiceNo);
+    if (paymentStatus !== "success") return;
+
+    let active = true;
+    if (!sessionId) {
+      Promise.resolve().then(() => {
+        if (active) {
+          setVerificationState({
+            status: "failed",
+            error: "Missing Stripe checkout session ID. Payment could not be verified.",
+          });
+        }
+      });
+      return () => {
+        active = false;
+      };
     }
-  }, [paymentStatus, paidInvoiceNo]);
+
+    Promise.resolve().then(() => {
+      if (active) setVerificationState({ status: "verifying" });
+    });
+
+    verifyAndMarkInvoicePaid(sessionId, paidInvoiceNo ?? undefined).then((res) => {
+      if (!active) return;
+      if (res.success) {
+        setVerificationState({ status: "verified" });
+      } else {
+        setVerificationState({
+          status: "failed",
+          error: res.error ?? "Unable to verify Stripe payment.",
+        });
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [paymentStatus, paidInvoiceNo, sessionId]);
   
   const handleStripeCheckout = async () => {
     if (!paymentData) return;
@@ -120,8 +163,8 @@ export default function PaymentsPage() {
           </p>
         </div>
 
-        {/* Success Banner */}
-        {paymentStatus === "success" && (
+        {/* Success / Verification Banner */}
+        {paymentStatus === "success" && verificationState.status === "verified" && (
           <div className="bg-white rounded-3xl p-8 max-w-md mx-auto border border-emerald-100 shadow-xl text-center space-y-4 mb-8">
             <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />
@@ -132,7 +175,7 @@ export default function PaymentsPage() {
             <p className="text-xs text-slate-500">
               Invoice{" "}
               <strong className="text-slate-800">{paidInvoiceNo}</strong> has
-              been successfully cleared via Stripe.
+              been verified and cleared via Stripe.
             </p>
             <Link
               href="/payments"
@@ -140,6 +183,30 @@ export default function PaymentsPage() {
             >
               Done
             </Link>
+          </div>
+        )}
+
+        {paymentStatus === "success" &&
+          (verificationState.status === "idle" ||
+            verificationState.status === "verifying") && (
+            <div className="bg-white rounded-3xl p-8 max-w-md mx-auto border border-slate-200 shadow-sm text-center space-y-3 mb-8">
+              <h3 className="text-base font-bold text-slate-900">
+                Verifying Payment...
+              </h3>
+              <p className="text-xs text-slate-500">
+                Confirming your Stripe checkout session for invoice{" "}
+                <strong className="text-slate-800">{paidInvoiceNo}</strong>.
+              </p>
+            </div>
+          )}
+
+        {paymentStatus === "success" && verificationState.status === "failed" && (
+          <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-3 max-w-md mx-auto mb-8">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
+            <span>
+              {verificationState.error ||
+                "We could not verify this Stripe payment. Please contact administration."}
+            </span>
           </div>
         )}
 
@@ -153,7 +220,7 @@ export default function PaymentsPage() {
           </div>
         )}
 
-        {paymentStatus !== "success" && (
+        {!(paymentStatus === "success" && verificationState.status === "verified") && (
           <div className="space-y-6">
             {/* Lookup Card */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm max-w-lg mx-auto">
@@ -266,5 +333,19 @@ export default function PaymentsPage() {
         Handahamy Educational Institute · Payments secured by Stripe
       </footer>
     </div>
+  );
+}
+
+export default function PaymentsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F4F6F5] flex items-center justify-center text-xs text-slate-500">
+          Loading payment portal...
+        </div>
+      }
+    >
+      <PaymentsContent />
+    </Suspense>
   );
 }
