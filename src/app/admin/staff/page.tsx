@@ -477,7 +477,10 @@ export default function AdminStaffPage() {
               <button
                 type="button"
                 aria-label="Close modal"
-                onClick={() => setSelectedMember(null)}
+                onClick={() => {
+                  setConfirmDeleteId(null);
+                  setSelectedMember(null);
+                }}
                 className="p-1.5 rounded-[12px] bg-[#F5F8F7] text-[#082F27]"
               >
                 <X className="w-4 h-4" />
