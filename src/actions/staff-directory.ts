@@ -120,3 +120,17 @@ export async function deleteStaffMember(id: string) {
 
   return { success: true };
 }
+
+export async function deleteStaffMember(id: string) {
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { error: auth.error };
+  }
+
+  const trimmedId = id?.trim();
+  if (!trimmedId || !/^STF-\d+$/.test(trimmedId)) {
+    return { error: 'Invalid staff ID format.' };
+  }
+
+  return { success: true };
+}
