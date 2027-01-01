@@ -2,7 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { getAuthenticatedStaffContext as getStaffContext } from '@/lib/auth/guards';
-import { escapePostgrestFilterPattern } from '@/lib/supabase/filter-utils';
+import {
+  escapePostgrestFilterPattern,
+  isValidUuid,
+} from '@/lib/supabase/filter-utils';
 import {
   uploadLearningMaterialFile,
   deleteLearningMaterialFile,
@@ -48,6 +51,23 @@ export interface GetLearningMaterialsResponse {
   success: boolean;
   materials: LearningMaterialItem[];
   error?: string | null;
+}
+
+const POSITIVE_INT_REGEX = /^[1-9]\d*$/;
+
+function parsePositiveClassId(rawValue: unknown): number | null {
+  if (typeof rawValue === 'number') {
+    return Number.isSafeInteger(rawValue) && rawValue > 0 ? rawValue : null;
+  }
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim();
+    if (!POSITIVE_INT_REGEX.test(trimmed)) {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
 }
 
 function extractValidExtension(fileName: string): string | null {
@@ -323,9 +343,17 @@ export async function getStaffLearningMaterials(
     };
   }
 
-  // If a specific class filter is requested, verify the teacher is assigned to it
-  if (filters?.classId) {
-    const requestedClassId = Number(filters.classId);
+  // If a specific class filter is requested, validate it and verify the teacher is assigned to it
+  let requestedClassId: number | null = null;
+  if (filters?.classId !== undefined && filters?.classId !== null) {
+    requestedClassId = parsePositiveClassId(filters.classId);
+    if (requestedClassId === null) {
+      return {
+        success: false,
+        materials: [],
+        error: 'Invalid class ID provided.',
+      };
+    }
     if (!assignedClassIds.includes(requestedClassId)) {
       return {
         success: false,
@@ -361,8 +389,8 @@ export async function getStaffLearningMaterials(
     .order('created_at', { ascending: false });
 
   // Apply class scoping: either specific assigned class or all assigned classes
-  if (filters?.classId) {
-    query = query.eq('class_id', filters.classId);
+  if (requestedClassId !== null) {
+    query = query.eq('class_id', requestedClassId);
   } else {
     query = query.in('class_id', assignedClassIds);
   }
@@ -439,21 +467,26 @@ export async function uploadLearningMaterial(
     };
   }
 
-  const title = (formData.get('title') as string)?.trim();
-  const description = (formData.get('description') as string)?.trim() || null;
-  const subject = (formData.get('subject') as string)?.trim();
-  const rawClassId = formData.get('classId') as string;
-  const file = formData.get('file') as File | null;
+  const rawTitle = formData.get('title');
+  const rawDescription = formData.get('description');
+  const rawSubject = formData.get('subject');
+  const rawClassId = formData.get('classId');
+  const rawFile = formData.get('file');
 
-  if (!title || !subject || !rawClassId || !file) {
+  const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+  const description = typeof rawDescription === 'string' ? rawDescription.trim() || null : null;
+  const subject = typeof rawSubject === 'string' ? rawSubject.trim() : '';
+  const file = rawFile instanceof File ? rawFile : null;
+
+  if (!title || !subject || rawClassId === null || !file) {
     return {
       success: false,
       error: 'Please provide all mandatory fields (title, subject, class, and file).',
     };
   }
 
-  const classId = parseInt(rawClassId, 10);
-  if (isNaN(classId)) {
+  const classId = parsePositiveClassId(rawClassId);
+  if (classId === null) {
     return {
       success: false,
       error: 'Invalid class ID provided.',
@@ -550,7 +583,16 @@ export async function uploadLearningMaterial(
 
   if (insertError) {
     // Atomic rollback: purge uploaded storage file if metadata creation fails
-    await deleteLearningMaterialFile(context.supabase, storageResult.storagePath);
+    const rollbackResult = await deleteLearningMaterialFile(
+      context.supabase,
+      storageResult.storagePath
+    );
+    if (!rollbackResult.success) {
+      console.error(
+        'Failed to roll back learning material storage object:',
+        rollbackResult.error
+      );
+    }
     if (
       insertError.code === '42P01' ||
       insertError.message.includes('does not exist')
@@ -594,17 +636,19 @@ export async function deleteLearningMaterial(
     };
   }
 
-  if (!materialId || materialId.trim() === '') {
+  if (typeof materialId !== 'string' || !isValidUuid(materialId)) {
     return {
       success: false,
-      error: 'Material ID is required for deletion.',
+      error: 'Invalid material ID provided.',
     };
   }
+
+  const normalizedMaterialId = materialId.trim();
 
   const { data: material, error: fetchError } = await context.supabase
     .from('learning_materials')
     .select('id, class_id, storage_path, uploaded_by')
-    .eq('id', materialId)
+    .eq('id', normalizedMaterialId)
     .single();
 
   if (fetchError || !material) {
@@ -640,15 +684,23 @@ export async function deleteLearningMaterial(
   }
 
   // Authoritative database record is deleted first to preserve metadata consistency
-  const { error: dbDeleteError } = await context.supabase
+  const { data: deletedRows, error: dbDeleteError } = await context.supabase
     .from('learning_materials')
     .delete()
-    .eq('id', materialId);
+    .eq('id', normalizedMaterialId)
+    .select('id');
 
   if (dbDeleteError) {
     return {
       success: false,
       error: `Failed to delete material record: ${dbDeleteError.message}`,
+    };
+  }
+
+  if (!deletedRows || deletedRows.length === 0) {
+    return {
+      success: false,
+      error: 'Learning material could not be deleted or was already removed.',
     };
   }
 
@@ -684,10 +736,19 @@ export async function getMaterialDownloadUrl(
     };
   }
 
+  if (typeof materialId !== 'string' || !isValidUuid(materialId)) {
+    return {
+      signedUrl: null,
+      error: 'Invalid material ID provided.',
+    };
+  }
+
+  const normalizedMaterialId = materialId.trim();
+
   const { data: material, error: fetchError } = await context.supabase
     .from('learning_materials')
-    .select('id, class_id, storage_path')
-    .eq('id', materialId)
+    .select('id, class_id, storage_path, file_name')
+    .eq('id', normalizedMaterialId)
     .single();
 
   if (fetchError || !material) {
@@ -719,7 +780,8 @@ export async function getMaterialDownloadUrl(
   const result = await getLearningMaterialSignedUrl(
     context.supabase,
     material.storage_path,
-    3600
+    3600,
+    { download: material.file_name || true }
   );
 
   return {

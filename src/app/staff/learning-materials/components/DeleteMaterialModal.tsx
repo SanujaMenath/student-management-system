@@ -20,6 +20,16 @@ export function DeleteMaterialModal({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const isDeletingRef = useRef(isDeleting);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    isDeletingRef.current = isDeleting;
+  }, [isDeleting]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -28,27 +38,38 @@ export function DeleteMaterialModal({
     cancelButtonRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isDeleting) {
-        onClose();
+      if (e.key === 'Escape' && !isDeletingRef.current) {
+        onCloseRef.current();
         return;
       }
 
       if (e.key === 'Tab' && modalRef.current) {
-        const focusable = modalRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled])'
-        );
-        if (focusable.length === 0) return;
+        const focusable = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>('button:not([disabled])')
+        ).filter((el) => el.offsetParent !== null);
+        if (focusable.length === 0) {
+          e.preventDefault();
+          modalRef.current.focus();
+          return;
+        }
 
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (!active || !modalRef.current.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+          return;
+        }
 
         if (e.shiftKey) {
-          if (document.activeElement === first) {
+          if (active === first) {
             e.preventDefault();
             last.focus();
           }
         } else {
-          if (document.activeElement === last) {
+          if (active === last) {
             e.preventDefault();
             first.focus();
           }
@@ -61,7 +82,7 @@ export function DeleteMaterialModal({
       window.removeEventListener('keydown', handleKeyDown);
       previousFocusRef.current?.focus();
     };
-  }, [isOpen, isDeleting, onClose]);
+  }, [isOpen]);
 
   if (!isOpen || !material) return null;
 
@@ -82,6 +103,7 @@ export function DeleteMaterialModal({
     >
       <div
         ref={modalRef}
+        tabIndex={-1}
         className="w-full max-w-md rounded-3xl bg-white p-6 sm:p-7 shadow-2xl"
       >
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-600">

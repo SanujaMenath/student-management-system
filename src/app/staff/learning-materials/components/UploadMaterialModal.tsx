@@ -126,6 +126,16 @@ export function UploadMaterialModal({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const isSubmittingRef = useRef(isSubmitting);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    isSubmittingRef.current = isSubmitting;
+  }, [isSubmitting]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -134,27 +144,36 @@ export function UploadMaterialModal({
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSubmitting) {
-        onClose();
+      if (e.key === 'Escape' && !isSubmittingRef.current) {
+        onCloseRef.current();
         return;
       }
 
       if (e.key === 'Tab' && modalRef.current) {
-        const focusable = modalRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
-        );
+        const focusable = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]):not([type="file"]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
+          )
+        ).filter((el) => el.offsetParent !== null);
         if (focusable.length === 0) return;
 
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (!active || !modalRef.current.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+          return;
+        }
 
         if (e.shiftKey) {
-          if (document.activeElement === first) {
+          if (active === first) {
             e.preventDefault();
             last.focus();
           }
         } else {
-          if (document.activeElement === last) {
+          if (active === last) {
             e.preventDefault();
             first.focus();
           }
@@ -167,7 +186,7 @@ export function UploadMaterialModal({
       window.removeEventListener('keydown', handleKeyDown);
       previousFocusRef.current?.focus();
     };
-  }, [isOpen, isSubmitting, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -282,10 +301,11 @@ export function UploadMaterialModal({
         setErrorMessage(res.error || 'Failed to upload learning material.');
         setIsSubmitting(false);
       } else {
+        const uploadedClassId = Number(targetClassId);
         setIsSubmitting(false);
         resetForm();
-        await onUploadSuccess(Number(targetClassId));
         onClose();
+        void onUploadSuccess(uploadedClassId);
       }
     } catch (err) {
       setErrorMessage(
