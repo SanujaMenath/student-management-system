@@ -143,6 +143,7 @@ export interface GetStaffNotificationsResponse {
   success: boolean;
   notifications: StaffNotificationItem[];
   unreadCount: number;
+  unavailable?: boolean;
   error?: string | null;
 }
 

@@ -3,6 +3,7 @@
 "use client";
 
 import {
+  useEffect,
   useState,
   type FormEvent,
   type ReactNode,
@@ -10,6 +11,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logout } from '@/actions/auth';
+import { getStaffUnreadNotificationCount } from '@/actions/communication';
 import {
   LayoutDashboard,
   Users,
@@ -96,6 +98,26 @@ export default function StaffLayout({
     useState<StaffProfile>(initialProfile);
 
   const [profileSaved, setProfileSaved] = useState(false);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refreshUnreadCount = async () => {
+      try {
+        const result = await getStaffUnreadNotificationCount();
+        if (active && result.success) setUnreadNotificationCount(result.unreadCount);
+      } catch {
+        // Keep the count hidden/defaulted if notifications cannot be loaded.
+      }
+    };
+
+    void refreshUnreadCount();
+    window.addEventListener('staff-notifications-updated', refreshUnreadCount);
+    return () => {
+      active = false;
+      window.removeEventListener('staff-notifications-updated', refreshUnreadCount);
+    };
+  }, []);
 
   // Get staff initials
   const staffInitials = staffProfile.fullName
@@ -306,17 +328,21 @@ export default function StaffLayout({
           <div className="flex shrink-0 items-center gap-5">
 
             {/* Notification */}
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="relative rounded-[12px] bg-[#F5F8F7] p-3 text-[#082F27] hover:bg-[#E8F0EC] transition-colors"
+            <Link
+              href="/staff/communication?tab=notifications"
+              aria-label={unreadNotificationCount > 0
+                ? `Notifications, ${unreadNotificationCount} unread`
+                : 'Notifications'}
+              className="relative rounded-[12px] bg-[#F5F8F7] p-3 text-[#082F27] transition-colors hover:bg-[#E8F0EC] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/40"
             >
               <Bell className="w-5 h-5 text-[#082F27]" />
 
-              <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#EF4444] text-[12px] font-medium text-white">
-                3
-              </span>
-            </button>
+              {unreadNotificationCount > 0 && (
+                <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#EF4444] px-1 text-[11px] font-semibold text-white">
+                  {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                </span>
+              )}
+            </Link>
 
             {/* Header profile */}
             <button
