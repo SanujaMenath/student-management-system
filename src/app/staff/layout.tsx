@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { logout } from '@/actions/auth';
 import { getStaffUnreadNotificationCount } from '@/actions/communication';
@@ -194,13 +195,25 @@ export default function StaffLayout({
 
           {/* Institute branding */}
           <div className="shrink-0 border-b border-white/15 pb-7 pt-1 px-1">
-            <h1 className="font-sans text-[20px] font-bold tracking-wide text-white uppercase">
-              HANDAHAMY
-            </h1>
-
-            <p className="mt-1 font-sans text-[11px] font-semibold tracking-widest text-white uppercase">
-              EDUCATIONAL INSTITUTE
-            </p>
+            <div className="flex items-center gap-3">
+              <div className="shrink-0 rounded-lg bg-white p-1">
+                <Image
+                  src="/Handahamy Educational Institute Logo.png"
+                  alt="Handahamy Educational Institute"
+                  width={48}
+                  height={48}
+                  className="h-12 w-12 object-contain"
+                />
+              </div>
+              <div>
+                <h1 className="font-sans text-[20px] font-bold tracking-wide text-white uppercase">
+                  HANDAHAMY
+                </h1>
+                <p className="mt-1 font-sans text-[11px] font-semibold tracking-widest text-white uppercase">
+                  EDUCATIONAL INSTITUTE
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Portal label */}

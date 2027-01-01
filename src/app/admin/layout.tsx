@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -46,12 +47,25 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="flex flex-col justify-between h-full">
           {/* Logo / Header */}
           <div className="shrink-0 pb-7 border-b border-white/15 pt-1 px-1">
-            <h1 className="font-sans text-[20px] font-bold text-white tracking-wide uppercase">
-              HANDAHAMY
-            </h1>
-            <p className="mt-1 font-sans text-[11px] font-semibold text-white tracking-widest uppercase">
-              EDUCATIONAL INSTITUTE
-            </p>
+            <div className="flex items-center gap-3">
+              <div className="shrink-0 rounded-lg bg-white p-1">
+                <Image
+                  src="/Handahamy Educational Institute Logo.png"
+                  alt="Handahamy Educational Institute"
+                  width={48}
+                  height={48}
+                  className="h-12 w-12 object-contain"
+                />
+              </div>
+              <div>
+                <h1 className="font-sans text-[20px] font-bold text-white tracking-wide uppercase">
+                  HANDAHAMY
+                </h1>
+                <p className="mt-1 font-sans text-[11px] font-semibold text-white tracking-widest uppercase">
+                  EDUCATIONAL INSTITUTE
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Section Tag */}

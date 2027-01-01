@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
@@ -17,12 +18,22 @@ export default function PublicNavbar() {
 
   return (
     <header className="relative z-30 mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-5 lg:px-12">
-      <Link href="/" className="flex flex-col">
-        <span className="text-base font-extrabold uppercase tracking-wider text-slate-900">
-          HANDAHAMY
-        </span>
-        <span className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">
-          EDUCATIONAL INSTITUTE
+      <Link href="/" className="flex items-center gap-2.5">
+        <Image
+          src="/Handahamy Educational Institute Logo.png"
+          alt="Handahamy Educational Institute"
+          width={38}
+          height={38}
+          priority
+          className="h-[38px] w-[38px] object-contain"
+        />
+        <span className="flex flex-col">
+          <span className="text-base font-extrabold uppercase tracking-wider text-slate-900">
+            HANDAHAMY
+          </span>
+          <span className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">
+            EDUCATIONAL INSTITUTE
+          </span>
         </span>
       </Link>
 

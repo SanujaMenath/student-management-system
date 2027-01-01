@@ -92,7 +92,7 @@ export default function HomePage() {
         <div className="lg:col-span-5 relative flex justify-center">
           <div className="relative w-full max-w-[420px] aspect-[4/5] rounded-[48px] overflow-hidden shadow-2xl border-4 border-white bg-slate-100">
             <Image
-              src="https://images.unsplash.com/photo-1587654780291-39c9404d746b?auto=format&fit=crop&w=900&q=80"
+              src="/nursery.png"
               alt="Child engaged in creative learning activity at Handahamy"
               fill
               sizes="(max-width: 1024px) 100vw, 420px"
