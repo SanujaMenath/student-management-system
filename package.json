@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:parent-learning": "vitest run --config vitest.config.ts"
+    "test:parent-learning": "vitest run --config vitest.config.ts src/lib/__tests__/parent-learning.test.mjs",
+    "test:reports": "vitest run --config vitest.config.ts src/lib/__tests__/reports.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.32.0",

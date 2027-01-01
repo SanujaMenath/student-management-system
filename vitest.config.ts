@@ -11,6 +11,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/lib/__tests__/parent-learning.test.mjs'],
+    include: [
+      'src/lib/__tests__/parent-learning.test.mjs',
+      'src/lib/__tests__/reports.test.mjs',
+    ],
   },
 });
