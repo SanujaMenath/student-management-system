@@ -69,8 +69,8 @@ export default function AdminGalleryPage() {
   const [notice, setNotice] = useState('');
 
   const [uploadProgress, setUploadProgress] = useState<{
-  completed: number;
-  total: number;
+    completed: number;
+    total: number;
   } | null>(null);
 
   const albumDialog = useRef<HTMLDialogElement>(null);
@@ -126,10 +126,44 @@ export default function AdminGalleryPage() {
   }, []);
 
   useEffect(() => {
-    loadGallery()
-      .catch(err => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [loadGallery]);
+    let active = true;
+
+    async function initGallery() {
+      try {
+        const result = await getAdminGallery();
+        if (!active) return;
+
+        if ('error' in result) {
+          setError(result.error);
+          return;
+        }
+
+        setAlbums(result.albums);
+        setImages(result.images);
+        setSelectedId(current =>
+          result.albums.some(album => album.id === current)
+            ? current
+            : result.albums[0]?.id ?? ''
+        );
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : 'Something went wrong.'
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void initGallery();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function run(
     operation: () => Promise<void>,
@@ -158,86 +192,86 @@ export default function AdminGalleryPage() {
     }
   }
 
-   async function uploadPhotos(files: File[]) {
-  if (!selected || files.length === 0) return;
+  async function uploadPhotos(files: File[]) {
+    if (!selected || files.length === 0) return;
 
-  const albumId = selected.id;
-  let completed = 0;
+    const albumId = selected.id;
+    let completed = 0;
 
-  setShowDetails(true);
-  setUploadProgress({
-    completed: 0,
-    total: files.length,
-  });
+    setShowDetails(true);
+    setUploadProgress({
+      completed: 0,
+      total: files.length,
+    });
 
-  await run(async () => {
-    for (const file of files) {
-      if (file.size === 0) {
-        throw new Error(`${file.name} is empty.`);
-      }
-
-      if (!['image/jpeg', 'image/png'].includes(file.type)) {
-        throw new Error('Only JPG and PNG images are allowed.');
-      }
-
-      if (file.size > 10 * 1024 * 1024) {
-        throw new Error('Each image must be smaller than 10 MB.');
-      }
-    }
-
-    const supabase = createClient();
-
-    try {
+    await run(async () => {
       for (const file of files) {
-        const extension =
-          file.type === 'image/png' ? 'png' : 'jpg';
-
-        const path =
-          `${albumId}/${crypto.randomUUID()}.${extension}`;
-
-        const upload = await supabase.storage
-          .from('gallery-images')
-          .upload(path, file, {
-            contentType: file.type,
-            upsert: false,
-          });
-
-        if (upload.error) {
-          throw new Error(upload.error.message);
+        if (file.size === 0) {
+          throw new Error(`${file.name} is empty.`);
         }
 
-        const result = await registerGalleryImage(albumId, path);
-
-        if ('error' in result) {
-          const cleanup = await supabase.storage
-            .from('gallery-images')
-            .remove([path]);
-
-          throw new Error(
-            `${result.error}${
-              cleanup.error ? ' Storage cleanup also failed.' : ''
-            }`
-          );
+        if (!['image/jpeg', 'image/png'].includes(file.type)) {
+          throw new Error('Only JPG and PNG images are allowed.');
         }
 
-        completed++;
-
-        setUploadProgress({
-          completed,
-          total: files.length,
-        });
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error('Each image must be smaller than 10 MB.');
+        }
       }
-    } catch (err) {
-      throw new Error(
-        `${completed} of ${files.length} photos uploaded. ${
-          err instanceof Error ? err.message : 'Upload failed.'
-        }`
-      );
-    }
-  }, 'Photos uploaded successfully.');
 
-  setUploadProgress(null);
-}
+      const supabase = createClient();
+
+      try {
+        for (const file of files) {
+          const extension =
+            file.type === 'image/png' ? 'png' : 'jpg';
+
+          const path =
+            `${albumId}/${crypto.randomUUID()}.${extension}`;
+
+          const upload = await supabase.storage
+            .from('gallery-images')
+            .upload(path, file, {
+              contentType: file.type,
+              upsert: false,
+            });
+
+          if (upload.error) {
+            throw new Error(upload.error.message);
+          }
+
+          const result = await registerGalleryImage(albumId, path);
+
+          if ('error' in result) {
+            const cleanup = await supabase.storage
+              .from('gallery-images')
+              .remove([path]);
+
+            throw new Error(
+              `${result.error}${
+                cleanup.error ? ' Storage cleanup also failed.' : ''
+              }`
+            );
+          }
+
+          completed++;
+
+          setUploadProgress({
+            completed,
+            total: files.length,
+          });
+        }
+      } catch (err) {
+        throw new Error(
+          `${completed} of ${files.length} photos uploaded. ${
+            err instanceof Error ? err.message : 'Upload failed.'
+          }`
+        );
+      }
+    }, 'Photos uploaded successfully.');
+
+    setUploadProgress(null);
+  }
 
   return (
     <div className="space-y-6 font-sans text-[#374151]">
@@ -325,7 +359,11 @@ export default function AdminGalleryPage() {
                 : 'cursor-pointer'
             }`}
           >
-            {busy ? 'Please wait...' : 'Choose files'}
+            {uploadProgress
+              ? `Uploading ${uploadProgress.completed}/${uploadProgress.total}...`
+              : busy
+                ? 'Please wait...'
+                : 'Choose files'}
 
             <input
               type="file"
