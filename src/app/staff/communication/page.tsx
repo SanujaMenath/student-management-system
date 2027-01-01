@@ -1,16 +1,29 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
+  AlertCircle,
   Bell,
   ClipboardList,
+  Clock3,
   FilePlus2,
   Megaphone,
   MessageSquareText,
+  RefreshCw,
+  Search,
   ShieldAlert,
+  Star,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  getStaffAnnouncements,
+  getStaffNotices,
+} from '@/actions/communication';
+import type {
+  StaffAnnouncementItem,
+  StaffNoticeItem,
+} from '@/types/communication';
 
 type CommunicationTab =
   | 'announcements'
@@ -60,28 +73,230 @@ function CommunicationPanel({
   );
 }
 
-function AnnouncementsPanel() {
+type StaffCommunicationItem = StaffAnnouncementItem | StaffNoticeItem;
+
+function formatPublishedDate(value: string | null): string {
+  if (!value) return 'Publication date unavailable';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Publication date unavailable';
+  return new Intl.DateTimeFormat('en', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+}
+
+function StaffCommunicationFeed({ kind }: { kind: 'announcements' | 'notices' }) {
+  const [items, setItems] = useState<StaffCommunicationItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [reloadKey, setReloadKey] = useState(0);
+  const title = kind === 'announcements' ? 'Announcements' : 'Notices';
+  const description = kind === 'announcements'
+    ? 'Institute-wide and class-targeted updates relevant to your assigned classes.'
+    : 'Administrative circulars, guidelines, term dates, and other notices for staff.';
+
+  useEffect(() => {
+    let active = true;
+
+    const loadItems = async () => {
+      try {
+        if (kind === 'announcements') {
+          const result = await getStaffAnnouncements();
+          if (!active) return;
+          if (!result.success) {
+            setError(result.error || 'Unable to load announcements. Please try again.');
+            setItems([]);
+          } else {
+            setItems(result.announcements);
+          }
+        } else {
+          const result = await getStaffNotices();
+          if (!active) return;
+          if (!result.success) {
+            setError(result.error || 'Unable to load notices. Please try again.');
+            setItems([]);
+          } else {
+            setItems(result.notices);
+          }
+        }
+      } catch (loadError) {
+        if (!active) return;
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : `Unable to load ${title.toLowerCase()}. Please try again.`
+        );
+        setItems([]);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+
+    void loadItems();
+    return () => {
+      active = false;
+    };
+  }, [kind, reloadKey, title]);
+
+  const eligibleItems = useMemo(() => {
+    if (kind !== 'notices') return items;
+
+    const allowedCategories = new Set(['academic', 'finance', 'holiday']);
+    return items.filter((item) =>
+      allowedCategories.has(item.category.trim().toLocaleLowerCase())
+    );
+  }, [items, kind]);
+
+  const categories = useMemo(
+    () => [...new Set(eligibleItems.map((item) => item.category).filter(Boolean))].sort(),
+    [eligibleItems]
+  );
+
+  const filteredItems = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return eligibleItems.filter((item) => {
+      const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
+      const matchesSearch =
+        !query ||
+        item.title.toLocaleLowerCase().includes(query) ||
+        item.content.toLocaleLowerCase().includes(query) ||
+        item.category.toLocaleLowerCase().includes(query);
+      return matchesCategory && matchesSearch;
+    });
+  }, [eligibleItems, search, selectedCategory]);
+
+  const retry = useCallback(() => {
+    setIsLoading(true);
+    setError(null);
+    setReloadKey((key) => key + 1);
+  }, []);
+
   return (
-    <CommunicationPanel
-      icon={Megaphone}
-      eyebrow="Shared updates"
-      title="Announcements"
-      description="A dedicated space for institute-wide and class-targeted announcements relevant to your assigned classes."
-      guidance="The announcement feed can be connected here using the existing staff announcements action and item type."
-    />
+    <div className="space-y-5 p-4 sm:p-6 lg:p-7">
+      <div>
+        <p className="text-[11px] font-semibold tracking-[0.18em] text-[#187055] uppercase">
+          {kind === 'announcements' ? 'Shared updates' : 'Guidance and circulars'}
+        </p>
+        <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#082F27]">{title}</h2>
+        <p className="mt-1 text-sm leading-6 text-[#6B7280]">{description}</p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="relative block">
+          <span className="sr-only">Search {title.toLowerCase()}</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={`Search ${title.toLowerCase()}...`}
+            className="min-h-11 w-full rounded-xl border border-[#D8E4DF] bg-white py-2.5 pl-10 pr-3.5 text-sm text-[#374151] outline-hidden placeholder:text-[#9CA3AF] focus:border-[#187055] focus-visible:ring-2 focus-visible:ring-[#187055]/20"
+          />
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-xl border border-[#D8E4DF] bg-white px-3 text-xs font-medium text-[#6B7280]">
+          <span className="sr-only">Filter by category</span>
+          <span aria-hidden="true">Category</span>
+          <select
+            value={selectedCategory}
+            onChange={(event) => setSelectedCategory(event.target.value)}
+            className="min-w-28 bg-transparent py-2 text-sm text-[#374151] outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/20"
+          >
+            <option value="all">All categories</option>
+            {categories.map((category) => (
+              <option key={category} value={category}>{category}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3" role="status" aria-live="polite" aria-label={`Loading ${title.toLowerCase()}`}>
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="animate-pulse rounded-2xl border border-[#D8E4DF] p-5">
+              <div className="h-3 w-24 rounded bg-[#E8F0EC]" />
+              <div className="mt-3 h-5 w-2/3 rounded bg-[#E8F0EC]" />
+              <div className="mt-3 h-3 w-full rounded bg-[#F0F4F2]" />
+              <div className="mt-2 h-3 w-4/5 rounded bg-[#F0F4F2]" />
+            </div>
+          ))}
+          <span className="sr-only">Loading {title.toLowerCase()}...</span>
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-5" role="alert">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold text-red-900">Could not load {title.toLowerCase()}</h3>
+              <p className="mt-1 break-words text-sm text-red-800">{error}</p>
+              <button
+                type="button"
+                onClick={retry}
+                className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-800 hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/40"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Try again
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-[#C7D9D0] bg-[#F8FAF9] px-5 py-10 text-center">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E8F0EC] text-[#187055]">
+            {kind === 'announcements' ? <Megaphone className="h-5 w-5" aria-hidden="true" /> : <MessageSquareText className="h-5 w-5" aria-hidden="true" />}
+          </div>
+          <h3 className="mt-4 text-sm font-semibold text-[#082F27]">
+            {eligibleItems.length === 0 ? `No ${title.toLowerCase()} yet` : 'No matching items'}
+          </h3>
+          <p className="mt-1 max-w-md text-xs leading-5 text-[#6B7280]">
+            {eligibleItems.length === 0
+              ? `There are currently no ${title.toLowerCase()} available for your assigned classes.`
+              : 'Try a different search term or category filter.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3" aria-live="polite">
+          <p className="text-xs font-medium text-[#6B7280]">
+            Showing {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
+          </p>
+          {filteredItems.map((item) => (
+            <article key={item.id} className="rounded-2xl border border-[#D8E4DF] bg-white p-4 transition-colors hover:border-[#B8D3C8] sm:p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[#E8F0EC] px-2.5 py-1 text-[11px] font-semibold text-[#187055]">
+                  {item.category}
+                </span>
+                {item.is_important && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                    <Star className="h-3 w-3 fill-current" aria-hidden="true" /> Important
+                  </span>
+                )}
+              </div>
+              <h3 className="mt-3 text-base font-semibold leading-6 text-[#082F27]">{item.title}</h3>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#52615B]">{item.content}</p>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#EEF2F0] pt-3 text-xs text-[#6B7280]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {formatPublishedDate(item.published_at)}
+                </span>
+                {item.published_by && <span>Posted by {item.published_by}</span>}
+                {item.target_class && <span>Audience: {item.target_class}</span>}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
+function AnnouncementsPanel() {
+  return <StaffCommunicationFeed kind="announcements" />;
+}
+
 function NoticesPanel() {
-  return (
-    <CommunicationPanel
-      icon={MessageSquareText}
-      eyebrow="Guidance and circulars"
-      title="Notices"
-      description="Find administrative circulars, guidelines, term dates, and other notices for staff."
-      guidance="This section is isolated from announcements so its existing notices action and response type can be connected independently."
-    />
-  );
+  return <StaffCommunicationFeed kind="notices" />;
 }
 
 function NotificationsPanel() {
