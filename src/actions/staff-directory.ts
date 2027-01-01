@@ -189,3 +189,38 @@ export async function deleteStaffMember(id: string) {
 
   return { success: true };
 }
+
+export async function deleteStaffMember(id: string) {
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { error: auth.error };
+  }
+
+  const trimmedId = id?.trim();
+  if (!trimmedId || !/^STF-\d+$/.test(trimmedId)) {
+    return { error: 'Invalid staff ID format.' };
+  }
+
+  const { error: unassignError } = await auth.supabase
+    .from('classes')
+    .update({ teacher_id: null })
+    .eq('teacher_id', trimmedId);
+
+  if (unassignError) {
+    return { error: `Failed to unassign classes: ${unassignError.message}` };
+  }
+
+  const { error } = await auth.supabase
+    .from('staff')
+    .delete()
+    .eq('id', trimmedId);
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath('/admin/staff');
+  revalidatePath('/admin/classes');
+  revalidatePath('/admin/dashboard');
+  return { success: true };
+}
