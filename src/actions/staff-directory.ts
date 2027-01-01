@@ -111,3 +111,12 @@ export async function updateStaffMemberStatus(id: string, status: StaffStatus) {
   revalidatePath('/admin/dashboard');
   return { success: true };
 }
+
+export async function deleteStaffMember(id: string) {
+  const auth = await requireAdminContext();
+  if ('error' in auth) {
+    return { error: auth.error };
+  }
+
+  return { success: true };
+}
