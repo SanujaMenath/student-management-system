@@ -66,19 +66,39 @@ export default function StaffLearningMaterialsPage() {
   const loadMaterialsForClass = useCallback(async (classId: number) => {
     const requestId = ++latestClassRequestIdRef.current;
     setIsClassLoading(true);
+    setErrorMessage(null);
+    setErrorType(null);
 
-    const res = await getStaffLearningMaterials({ classId });
+    try {
+      const res = await getStaffLearningMaterials({ classId });
 
-    if (requestId !== latestClassRequestIdRef.current) {
-      return;
+      if (requestId !== latestClassRequestIdRef.current) {
+        return;
+      }
+
+      if (res.success) {
+        setMaterials(res.materials);
+        setErrorMessage(null);
+        setErrorType(null);
+      } else {
+        setMaterials([]);
+        setErrorMessage(res.error || 'Failed to load learning materials.');
+        setErrorType('error');
+      }
+    } catch (err) {
+      if (requestId !== latestClassRequestIdRef.current) {
+        return;
+      }
+      setMaterials([]);
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Failed to load learning materials.'
+      );
+      setErrorType('error');
+    } finally {
+      if (requestId === latestClassRequestIdRef.current) {
+        setIsClassLoading(false);
+      }
     }
-
-    if (res.success) {
-      setMaterials(res.materials);
-    } else {
-      setErrorMessage(res.error || 'Failed to load learning materials.');
-    }
-    setIsClassLoading(false);
   }, []);
 
   const handleUploadSuccess = async (targetClassId: number) => {
@@ -204,8 +224,12 @@ export default function StaffLearningMaterialsPage() {
 
       if (matRes.success) {
         setMaterials(matRes.materials);
+        setErrorMessage(null);
+        setErrorType(null);
       } else {
+        setMaterials([]);
         setErrorMessage(matRes.error || 'Failed to load learning materials.');
+        setErrorType('error');
       }
       setIsLoading(false);
     }
