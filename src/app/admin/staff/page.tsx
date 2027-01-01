@@ -124,6 +124,20 @@ export default function AdminStaffPage() {
     });
   };
 
+  const handleDeleteStaff = (id: string) => {
+    setErrorMsg(null);
+    startTransition(async () => {
+      const res = await deleteStaffMember(id);
+      if (res?.error) {
+        setErrorMsg(res.error);
+        return;
+      }
+      setStaffList((prev) => prev.filter((m) => m.id !== id));
+      setConfirmDeleteId(null);
+      setSelectedMember(null);
+    });
+  };
+
   return (
     <div className="space-y-6 font-sans text-[#374151]">
       {/* Page Title & Add Staff Action */}
