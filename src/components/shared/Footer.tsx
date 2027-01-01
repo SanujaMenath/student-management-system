@@ -1,5 +1,6 @@
 
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   MapPin,
   Phone,
@@ -14,13 +15,25 @@ export default function Footer() {
 
           {/* Institute Information */}
           <div>
-            <h2 className="text-xl font-bold tracking-wide">
-              HANDAHAMY
-            </h2>
-
-            <p className="text-xs tracking-widest font-medium">
-              EDUCATIONAL INSTITUTE
-            </p>
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg bg-white p-1">
+                <Image
+                  src="/Handahamy Educational Institute Logo.png"
+                  alt="Handahamy Educational Institute"
+                  width={52}
+                  height={52}
+                  className="h-[52px] w-[52px] object-contain"
+                />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold tracking-wide">
+                  HANDAHAMY
+                </h2>
+                <p className="text-xs tracking-widest font-medium">
+                  EDUCATIONAL INSTITUTE
+                </p>
+              </div>
+            </div>
 
             <p className="text-sm text-gray-300 leading-7 mt-4 max-w-xs">
               Nurturing confident, curious and caring young learners
