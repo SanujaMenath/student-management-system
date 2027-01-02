@@ -2,14 +2,9 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
-<<<<<<< HEAD
 import { DoorOpen, GraduationCap, Plus, Search, Trash2, UserRound, Users, X, Clock } from 'lucide-react';
 import { createClass, getClassOverview, getTeacherOptions, updateClass } from '@/actions/classes';
 import { deleteClass } from '@/actions/class-delete';
-=======
-import { DoorOpen, GraduationCap, Plus, Search, UserRound, Users, X, Clock } from 'lucide-react';
-import { createClass, getClassOverview, getTeacherOptions, updateClass } from '@/actions/classes';
->>>>>>> dev
 
 interface ClassItem {
   id: number;
@@ -34,11 +29,8 @@ export default function AdminClassesPage() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<ClassItem | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-<<<<<<< HEAD
   const [deleting, setDeleting] = useState<ClassItem | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-=======
->>>>>>> dev
   const [isPending, startTransition] = useTransition();
 
   const load = async () => {
@@ -112,7 +104,6 @@ export default function AdminClassesPage() {
     setShowModal(true);
   };
 
-<<<<<<< HEAD
   const openDelete = (c: ClassItem) => {
     setDeleting(c);
     setDeleteError(null);
@@ -132,8 +123,6 @@ export default function AdminClassesPage() {
     });
   };
 
-=======
->>>>>>> dev
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFormError(null);
