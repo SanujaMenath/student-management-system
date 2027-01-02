@@ -206,7 +206,7 @@ export default async function ParentDashboardPage() {
 
         <div className="flex items-center gap-3 shrink-0">
           <Link
-            href="/payments"
+            href="/parent/fees"
             className="inline-flex items-center gap-2 px-5 py-3 rounded-[12px] bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold transition-colors"
           >
             <span>Pay fees</span>
