@@ -9,14 +9,12 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
-  ChevronDown,
   ChevronRight,
   Wallet,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   Search,
-  Settings,
   UserRound,
 } from "lucide-react";
 import { getPortalUserSummary, logout } from "@/actions/auth";
@@ -34,7 +32,6 @@ const navItems = [
   { label: "Events", href: "/parent/events", icon: CalendarDays },
   { label: "Announcements", href: "/parent/announcements", icon: Bell },
   { label: "Child profile", href: "/parent/child-profile", icon: UserRound },
-  { label: "Profile & settings", href: "/parent/profile", icon: Settings },
 ];
 
 function getInitials(fullName: string): string {
@@ -171,7 +168,11 @@ export default function ParentLayout({
               </button>
             </form>
 
-            <div className="flex items-center justify-between rounded-[12px] border border-white/10 bg-white/5 p-3">
+            <Link
+              href="/parent/profile"
+              aria-label="View profile and change password"
+              className="flex items-center justify-between rounded-[12px] border border-white/10 bg-white/5 p-3 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-200"
+            >
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#187055] text-[12px] font-semibold text-white">
                   {initials}
@@ -185,8 +186,8 @@ export default function ParentLayout({
                   </div>
                 </div>
               </div>
-              <ChevronDown className="h-4 w-4 text-emerald-200/60" />
-            </div>
+              <ChevronRight className="h-4 w-4 text-emerald-200/60" />
+            </Link>
           </div>
         </div>
       </aside>
@@ -221,9 +222,13 @@ export default function ParentLayout({
                 </span>
               )}
             </Link>
-            <div className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-[#187055] text-[14px] font-semibold text-white">
+            <Link
+              href="/parent/profile"
+              aria-label="View profile and change password"
+              className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-[#187055] text-[14px] font-semibold text-white transition-colors hover:bg-[#145C46] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#187055]"
+            >
               {initials}
-            </div>
+            </Link>
           </div>
         </header>
 
