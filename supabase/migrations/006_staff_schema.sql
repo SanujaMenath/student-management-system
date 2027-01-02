@@ -37,13 +37,39 @@ CREATE POLICY "Admins can modify staff"
       SELECT 1 FROM public.profiles
       WHERE profiles.id = auth.uid() AND profiles.role = 'admin'
     )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE profiles.id = auth.uid() AND profiles.role = 'admin'
+    )
   );
 
--- 5. Seed Initial Data (Matching Figma UI)
-INSERT INTO public.staff (id, full_name, role, assigned_class, contact, status)
-VALUES
-  ('STF-018', 'Dilani Fernando', 'Class Teacher', 'Bright Beginners', '077 234 5678', 'Active'),
-  ('STF-014', 'Madhavi Silva', 'Class Teacher', 'Little Explorers', '071 455 8920', 'Active'),
-  ('STF-011', 'Sachini Perera', 'Teaching Assistant', 'School Ready', '076 381 4421', 'Active'),
-  ('STF-006', 'Ruwan Jayasena', 'Administrator', '—', '075 229 1840', 'On leave')
-ON CONFLICT (id) DO NOTHING;
+DROP POLICY IF EXISTS "Admins can delete staff" ON public.staff;
+CREATE POLICY "Admins can delete staff"
+  ON public.staff FOR DELETE
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE profiles.id = auth.uid() AND profiles.role = 'admin'
+    )
+  );
+
+-- 5. Indexes
+CREATE INDEX IF NOT EXISTS idx_staff_status ON public.staff(status);
+
+-- 6. Auto-update updated_at timestamp
+CREATE OR REPLACE FUNCTION public.set_staff_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_staff_updated_at ON public.staff;
+CREATE TRIGGER trg_staff_updated_at
+  BEFORE UPDATE ON public.staff
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_staff_updated_at();
