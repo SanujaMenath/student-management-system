@@ -753,15 +753,44 @@ export async function submitIncidentReport(
   }
 
   // Student verification: Confirm student belongs to this class and is Active
-  const { data: studentRecord, error: studentError } = await supabase
-    .from('students')
-    .select('id, first_name, last_name, admission_number, class_id, status')
-    .eq('id', studentId)
-    .eq('class_id', classId)
-    .maybeSingle();
+  let studentRecord: {
+    first_name: string;
+    last_name: string;
+    admission_number: string;
+    status: string;
+  } | null = null;
+  try {
+    const { data, error: studentError } = await supabase
+      .from('students')
+      .select('id, first_name, last_name, admission_number, class_id, status')
+      .eq('id', studentId)
+      .eq('class_id', classId)
+      .maybeSingle();
 
-  if (studentError || !studentRecord) {
-    if (studentError) console.error('Failed to verify incident report student:', studentError);
+    if (studentError) {
+      console.error('Failed to verify incident report student:', studentError);
+      return {
+        success: false,
+        error: 'The selected student could not be verified for this class. Please try again.',
+      };
+    }
+    if (data) {
+      studentRecord = {
+        first_name: data.first_name,
+        last_name: data.last_name,
+        admission_number: data.admission_number,
+        status: data.status,
+      };
+    }
+  } catch (studentVerificationError) {
+    console.error('Unexpected error while verifying incident report student:', studentVerificationError);
+    return {
+      success: false,
+      error: 'The selected student could not be verified for this class. Please try again.',
+    };
+  }
+
+  if (!studentRecord) {
     return {
       success: false,
       error: 'The selected student could not be verified for this class. Please try again.',
@@ -781,13 +810,22 @@ export async function submitIncidentReport(
   let attachmentFileSize: number | null = null;
 
   if (attachment !== null && canonicalMime) {
-    const uploadResult = await uploadIncidentAttachmentFile({
-      supabase,
-      reporterProfileId: user.id,
-      file: attachment,
-      fileName: attachment.name,
-      contentType: canonicalMime,
-    });
+    let uploadResult;
+    try {
+      uploadResult = await uploadIncidentAttachmentFile({
+        supabase,
+        reporterProfileId: user.id,
+        file: attachment,
+        fileName: attachment.name,
+        contentType: canonicalMime,
+      });
+    } catch (uploadError) {
+      console.error('Unexpected error while uploading incident attachment:', uploadError);
+      return {
+        success: false,
+        error: 'Unable to upload the attachment. Please try again or choose another file.',
+      };
+    }
 
     if (!uploadResult.success || !uploadResult.storagePath) {
       console.error('Failed to upload incident attachment:', uploadResult.error);
