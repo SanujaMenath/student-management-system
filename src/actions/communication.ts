@@ -1361,15 +1361,9 @@ export async function createAdminAnnouncement(formData: FormData): Promise<{
     return { success: false, error: auth.error };
   }
 
-  const title = (formData.get('title') as string)?.trim();
-  const category = (formData.get('category') as string)?.trim() || 'General';
-  const content = (formData.get('content') as string)?.trim();
-  const targetClass = (formData.get('target_class') as string)?.trim() || 'All Classes';
-  const isImportant = formData.get('is_important') === 'on';
-
-  if (!title || !content) {
-    return { success: false, error: 'Title and message content are required.' };
-  }
+  const parsed = await parseAdminAnnouncementForm(formData, auth.supabase);
+  if ('error' in parsed) return { success: false, error: parsed.error };
+  const { title, category, content, targetClass, isImportant } = parsed;
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const suffix = String(Math.floor(100 + Math.random() * 900));
@@ -1397,9 +1391,160 @@ export async function createAdminAnnouncement(formData: FormData): Promise<{
     }
 
     if (error.code !== '23505') {
-      return { success: false, error: error.message };
+      console.error('Failed to create admin announcement:', error);
+      return { success: false, error: 'Unable to publish the announcement right now. Please try again.' };
     }
   }
 
   return { success: false, error: 'Failed to generate announcement ID. Please try again.' };
+}
+
+type ParsedAdminAnnouncementForm = {
+  title: string;
+  category: string;
+  content: string;
+  targetClass: string;
+  isImportant: boolean;
+};
+
+async function parseAdminAnnouncementForm(
+  formData: FormData,
+  supabase: Awaited<ReturnType<typeof createClient>>
+): Promise<ParsedAdminAnnouncementForm | { error: string }> {
+  const readText = (name: string): string | null => {
+    const value = formData.get(name);
+    return typeof value === 'string' ? value.trim() : null;
+  };
+
+  const title = readText('title');
+  const category = readText('category');
+  const content = readText('content');
+  const targetClass = readText('target_class');
+  const importantValue = formData.get('is_important');
+
+  if (title === null || content === null || category === null || targetClass === null) {
+    return { error: 'Invalid announcement form data.' };
+  }
+  if (!title || title.length > 200) {
+    return { error: 'Title is required and must be 200 characters or fewer.' };
+  }
+  if (!content || content.length > 10000) {
+    return { error: 'Message content is required and must be 10,000 characters or fewer.' };
+  }
+  if (category.length > 100) {
+    return { error: 'Category must be 100 characters or fewer.' };
+  }
+  if (importantValue !== null && importantValue !== 'on') {
+    return { error: 'Invalid announcement importance value.' };
+  }
+
+  const normalizedTarget = targetClass || 'All Classes';
+  const standardAudience = ['All Classes', 'Staff', 'Parents'].find(
+    (audience) => audience.toLowerCase() === normalizedTarget.toLowerCase()
+  );
+  let validatedTarget = standardAudience || null;
+  if (!validatedTarget) {
+    const { data: classRecords, error } = await supabase
+      .from('classes')
+      .select('name')
+      .order('name', { ascending: true });
+
+    if (error) {
+      console.error('Failed to validate announcement audience class:', error);
+      return { error: 'Unable to validate the selected audience. Please try again.' };
+    }
+    const exactClass = (classRecords || []).find(
+      (item) => item.name.trim().toLowerCase() === normalizedTarget.toLowerCase()
+    );
+    if (!exactClass) return { error: 'Select a supported audience or an existing class.' };
+    validatedTarget = exactClass.name;
+  }
+  if (!validatedTarget) return { error: 'Select a supported audience or an existing class.' };
+
+  return {
+    title,
+    category: category || 'General',
+    content,
+    targetClass: validatedTarget,
+    isImportant: importantValue === 'on',
+  };
+}
+
+export async function updateAdminAnnouncement(formData: FormData): Promise<{
+  success: boolean;
+  error?: string;
+  announcement?: StaffAnnouncementItem;
+}> {
+  const auth = await requireAdminContext();
+  if ('error' in auth) return { success: false, error: 'Administrator access is required.' };
+
+  const id = formData.get('id');
+  if (typeof id !== 'string' || !/^ANN-\d{3}$/.test(id)) {
+    return { success: false, error: 'Invalid announcement ID.' };
+  }
+  const parsed = await parseAdminAnnouncementForm(formData, auth.supabase);
+  if ('error' in parsed) return { success: false, error: parsed.error };
+
+  try {
+    const { data, error } = await auth.supabase
+      .from('announcements')
+      .update({
+        title: parsed.title,
+        category: parsed.category,
+        content: parsed.content,
+        target_class: parsed.targetClass,
+        is_important: parsed.isImportant,
+      })
+      .eq('id', id)
+      .select('id, title, category, content, target_class, published_by, published_at, is_important')
+      .maybeSingle();
+
+    if (error) {
+      console.error('Failed to update admin announcement:', error);
+      return { success: false, error: 'Unable to update the announcement right now. Please try again.' };
+    }
+    if (!data) return { success: false, error: 'Announcement not found or no longer available.' };
+
+    revalidatePath('/admin/communication');
+    revalidatePath('/staff/communication');
+    revalidatePath('/parent/announcements');
+    return { success: true, announcement: data as StaffAnnouncementItem };
+  } catch (error) {
+    console.error('Unexpected error while updating admin announcement:', error);
+    return { success: false, error: 'Unable to update the announcement right now. Please try again.' };
+  }
+}
+
+export async function deleteAdminAnnouncement(id: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const auth = await requireAdminContext();
+  if ('error' in auth) return { success: false, error: 'Administrator access is required.' };
+  if (typeof id !== 'string' || !/^ANN-\d{3}$/.test(id)) {
+    return { success: false, error: 'Invalid announcement ID.' };
+  }
+
+  try {
+    const { data, error } = await auth.supabase
+      .from('announcements')
+      .delete()
+      .eq('id', id)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      console.error('Failed to delete admin announcement:', error);
+      return { success: false, error: 'Unable to delete the announcement right now. Please try again.' };
+    }
+    if (!data) return { success: false, error: 'Announcement not found or no longer available.' };
+
+    revalidatePath('/admin/communication');
+    revalidatePath('/staff/communication');
+    revalidatePath('/parent/announcements');
+    return { success: true };
+  } catch (error) {
+    console.error('Unexpected error while deleting admin announcement:', error);
+    return { success: false, error: 'Unable to delete the announcement right now. Please try again.' };
+  }
 }

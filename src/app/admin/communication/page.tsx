@@ -3,18 +3,23 @@
 import { useEffect, useState, useTransition } from 'react';
 import {
   AlertTriangle,
+  Pencil,
   Megaphone,
   Download,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
   createAdminAnnouncement,
+  deleteAdminAnnouncement,
   getAdminAnnouncements,
   getAdminIncidentReports,
   getIncidentAttachmentDownloadUrl,
+  updateAdminAnnouncement,
   updateAdminIncidentStatus,
 } from '@/actions/communication';
+import { getClasses } from '@/actions/students';
 import type {
   IncidentReportItem,
   IncidentStatus,
@@ -28,6 +33,12 @@ export default function AdminCommunicationPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false);
+  const [editingAnnouncement, setEditingAnnouncement] = useState<StaffAnnouncementItem | null>(null);
+  const [classes, setClasses] = useState<Array<{ id: number; name: string }>>([]);
+  const [classesLoading, setClassesLoading] = useState(false);
+  const [announcementError, setAnnouncementError] = useState<string | null>(null);
+  const [announcementSuccess, setAnnouncementSuccess] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -75,18 +86,78 @@ export default function AdminCommunicationPage() {
 
   const handleCreateAnnouncement = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setErrorMsg(null);
+    setAnnouncementError(null);
+    setAnnouncementSuccess(null);
     const fd = new FormData(e.currentTarget);
+    if (editingAnnouncement) fd.set('id', editingAnnouncement.id);
     startTransition(async () => {
-      const res = await createAdminAnnouncement(fd);
+      const res = editingAnnouncement
+        ? await updateAdminAnnouncement(fd)
+        : await createAdminAnnouncement(fd);
       if (!res.success) {
-        setErrorMsg(res.error || 'Failed to publish announcement.');
+        setAnnouncementError(res.error || `Failed to ${editingAnnouncement ? 'update' : 'publish'} announcement.`);
         return;
       }
       if (res.announcement) {
-        setAnnouncements((prev) => [res.announcement!, ...prev]);
+        if (editingAnnouncement) {
+          setAnnouncements((previous) => previous.map((item) =>
+            item.id === res.announcement?.id ? res.announcement! : item
+          ));
+          setAnnouncementSuccess('Announcement updated successfully.');
+        } else {
+          setAnnouncements((previous) => [res.announcement!, ...previous]);
+          setAnnouncementSuccess('Announcement published successfully.');
+        }
       }
+      setEditingAnnouncement(null);
       setIsAnnouncementModalOpen(false);
+    });
+  };
+
+  const loadAudienceClasses = async () => {
+    setClassesLoading(true);
+    try {
+      const rows = await getClasses();
+      setClasses(rows.map((item) => ({ id: item.id, name: item.name })));
+      return true;
+    } catch {
+      setAnnouncementError('Unable to load class audiences. Please try again.');
+      return false;
+    } finally {
+      setClassesLoading(false);
+    }
+  };
+
+  const openNewAnnouncement = async () => {
+    setAnnouncementError(null);
+    setAnnouncementSuccess(null);
+    setEditingAnnouncement(null);
+    setIsAnnouncementModalOpen(true);
+    await loadAudienceClasses();
+  };
+
+  const openEditAnnouncement = async (announcement: StaffAnnouncementItem) => {
+    setAnnouncementError(null);
+    setAnnouncementSuccess(null);
+    setEditingAnnouncement(announcement);
+    setIsAnnouncementModalOpen(true);
+    await loadAudienceClasses();
+  };
+
+  const handleDeleteAnnouncement = (announcement: StaffAnnouncementItem) => {
+    if (!window.confirm(`Delete “${announcement.title}”? This cannot be undone.`)) return;
+    setAnnouncementError(null);
+    setAnnouncementSuccess(null);
+    setIsDeleting(announcement.id);
+    startTransition(async () => {
+      const result = await deleteAdminAnnouncement(announcement.id);
+      if (!result.success) {
+        setAnnouncementError(result.error || 'Unable to delete the announcement. Please try again.');
+      } else {
+        setAnnouncements((previous) => previous.filter((item) => item.id !== announcement.id));
+        setAnnouncementSuccess('Announcement deleted.');
+      }
+      setIsDeleting(null);
     });
   };
 
@@ -107,7 +178,7 @@ export default function AdminCommunicationPage() {
 
         <button
           type="button"
-          onClick={() => setIsAnnouncementModalOpen(true)}
+          onClick={() => void openNewAnnouncement()}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
         >
           <Plus className="w-4 h-4" />
@@ -120,6 +191,8 @@ export default function AdminCommunicationPage() {
           {errorMsg}
         </div>
       )}
+      {announcementError && <p role="alert" className="rounded-[12px] border border-red-200 bg-red-50 p-3 text-[13px] font-medium text-red-700">{announcementError}</p>}
+      {announcementSuccess && <p role="status" aria-live="polite" className="rounded-[12px] border border-emerald-200 bg-emerald-50 p-3 text-[13px] font-medium text-emerald-800">{announcementSuccess}</p>}
 
       {/* Tabs */}
       <div className="flex gap-2">
@@ -251,13 +324,34 @@ export default function AdminCommunicationPage() {
                 </div>
                 <h3 className="text-[16px] font-semibold text-[#111827]">{item.title}</h3>
                 <p className="text-[14px] text-[#374151]">{item.content}</p>
+                <div className="flex flex-wrap justify-end gap-2 border-t border-[#EEF2F0] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => void openEditAnnouncement(item)}
+                    disabled={isPending}
+                    aria-label={`Edit announcement: ${item.title}`}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-[#B8D3C8] px-3 text-xs font-semibold text-[#145C46] hover:bg-[#F5F8F7] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/40 disabled:opacity-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAnnouncement(item)}
+                    disabled={isPending || isDeleting === item.id}
+                    aria-label={`Delete announcement: ${item.title}`}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/40 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {isDeleting === item.id ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
               </div>
             ))
           )}
         </div>
       )}
 
-      {/* New Announcement Modal */}
+      {/* Create/Edit Announcement Modal */}
       {isAnnouncementModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#082F27]/60 backdrop-blur-sm">
           <div
@@ -268,7 +362,7 @@ export default function AdminCommunicationPage() {
           >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
               <h3 id="new-announcement-title" className="text-xl font-semibold text-[#111827]">
-                Publish Announcement
+                {editingAnnouncement ? 'Edit Announcement' : 'Publish Announcement'}
               </h3>
               <button
                 type="button"
@@ -280,26 +374,34 @@ export default function AdminCommunicationPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateAnnouncement} className="space-y-4">
+            <form key={editingAnnouncement?.id || 'new-announcement'} onSubmit={handleCreateAnnouncement} className="space-y-4" aria-busy={isPending}>
+              {announcementError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{announcementError}</p>}
               <div>
-                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                <label htmlFor="announcement-title" className="block text-[12px] font-medium text-[#374151] mb-1.5">
                   Title *
                 </label>
                 <input
+                  id="announcement-title"
                   type="text"
                   name="title"
                   required
+                  maxLength={200}
+                  defaultValue={editingAnnouncement?.title || ''}
+                  disabled={isPending}
                   className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                  <label htmlFor="announcement-category" className="block text-[12px] font-medium text-[#374151] mb-1.5">
                     Category
                   </label>
                   <select
+                    id="announcement-category"
                     name="category"
+                    defaultValue={editingAnnouncement?.category || 'General'}
+                    disabled={isPending}
                     className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] bg-white"
                   >
                     <option value="General">General</option>
@@ -310,39 +412,59 @@ export default function AdminCommunicationPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                  <label htmlFor="announcement-audience" className="block text-[12px] font-medium text-[#374151] mb-1.5">
                     Target Audience
                   </label>
-                  <input
-                    type="text"
+                  <select
+                    id="announcement-audience"
                     name="target_class"
-                    defaultValue="All Classes"
+                    defaultValue={editingAnnouncement?.target_class || 'All Classes'}
+                    required
+                    disabled={classesLoading || isPending}
                     className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF]"
-                  />
+                  >
+                    <option value="All Classes">All Classes</option>
+                    <option value="Staff">Staff</option>
+                    <option value="Parents">Parents</option>
+                    {classes.map((classOption) => (
+                      <option key={classOption.id} value={classOption.name}>{classOption.name}</option>
+                    ))}
+                    {editingAnnouncement?.target_class &&
+                      !['All Classes', 'Staff', 'Parents'].includes(editingAnnouncement.target_class) &&
+                      !classes.some((classOption) => classOption.name === editingAnnouncement.target_class) && (
+                        <option value={editingAnnouncement.target_class}>{editingAnnouncement.target_class} (existing)</option>
+                      )}
+                  </select>
+                  {classesLoading && <p role="status" className="mt-1 text-xs text-[#6B7280]">Loading classes...</p>}
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                <label htmlFor="announcement-content" className="block text-[12px] font-medium text-[#374151] mb-1.5">
                   Message Content *
                 </label>
                 <textarea
+                  id="announcement-content"
                   name="content"
                   rows={4}
                   required
+                  maxLength={10000}
+                  defaultValue={editingAnnouncement?.content || ''}
+                  disabled={isPending}
                   className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF]"
                 />
               </div>
 
               <label className="flex items-center gap-2 text-[14px] cursor-pointer">
-                <input type="checkbox" name="is_important" className="w-4 h-4 rounded" />
+                <input type="checkbox" name="is_important" defaultChecked={editingAnnouncement?.is_important || false} disabled={isPending} className="w-4 h-4 rounded" />
                 <span>Pin as important announcement</span>
               </label>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-[#E5E7EB]">
                 <button
                   type="button"
-                  onClick={() => setIsAnnouncementModalOpen(false)}
+                  onClick={() => { setIsAnnouncementModalOpen(false); setEditingAnnouncement(null); setAnnouncementError(null); }}
+                  disabled={isPending}
                   className="px-4 py-2 rounded-[12px] border border-[#B8D3C8] bg-white text-[14px] font-semibold text-[#082F27]"
                 >
                   Cancel
@@ -352,7 +474,7 @@ export default function AdminCommunicationPage() {
                   disabled={isPending}
                   className="px-4 py-2 rounded-[12px] bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold disabled:opacity-60"
                 >
-                  {isPending ? 'Publishing...' : 'Publish'}
+                  {isPending ? (editingAnnouncement ? 'Saving...' : 'Publishing...') : (editingAnnouncement ? 'Save changes' : 'Publish')}
                 </button>
               </div>
             </form>
