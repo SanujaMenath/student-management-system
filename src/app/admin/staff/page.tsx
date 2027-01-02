@@ -7,9 +7,11 @@ import {
   ArrowRight,
   ShieldCheck,
   X,
+  Trash2,
 } from 'lucide-react';
 import {
   createStaffMember,
+  deleteStaffMember,
   getStaffDirectory,
   updateStaffMemberStatus,
   type StaffDirectoryRecord,
@@ -26,6 +28,7 @@ export default function AdminStaffPage() {
   const [page, setPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<StaffDirectoryRecord | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -118,6 +121,20 @@ export default function AdminStaffPage() {
         prev.map((m) => (m.id === id ? { ...m, status } : m))
       );
       setSelectedMember((prev) => (prev && prev.id === id ? { ...prev, status } : prev));
+    });
+  };
+
+  const handleDeleteStaff = (id: string) => {
+    setErrorMsg(null);
+    startTransition(async () => {
+      const res = await deleteStaffMember(id);
+      if (res?.error) {
+        setErrorMsg(res.error);
+        return;
+      }
+      setStaffList((prev) => prev.filter((m) => m.id !== id));
+      setConfirmDeleteId(null);
+      setSelectedMember(null);
     });
   };
 
@@ -460,7 +477,10 @@ export default function AdminStaffPage() {
               <button
                 type="button"
                 aria-label="Close modal"
-                onClick={() => setSelectedMember(null)}
+                onClick={() => {
+                  setConfirmDeleteId(null);
+                  setSelectedMember(null);
+                }}
                 className="p-1.5 rounded-[12px] bg-[#F5F8F7] text-[#082F27]"
               >
                 <X className="w-4 h-4" />
@@ -504,6 +524,45 @@ export default function AdminStaffPage() {
                 ))}
               </div>
             </div>
+            <div className="pt-3 border-t border-[#E5E7EB]">
+              {confirmDeleteId === selectedMember.id ? (
+                <div className="space-y-2.5 rounded-[12px] bg-red-50 p-3.5 border border-red-200">
+                  <p className="text-[12px] font-medium text-red-800">
+                    Permanently remove <span className="font-semibold">{selectedMember.full_name}</span> ({selectedMember.id}) from the staff directory?
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="flex-1 py-2 px-3 rounded-[10px] text-[12px] font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      Keep member
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => handleDeleteStaff(selectedMember.id)}
+                      className="flex-1 py-2 px-3 rounded-[10px] text-[12px] font-semibold bg-red-600 hover:bg-red-700 text-white transition-colors disabled:opacity-50"
+                    >
+                      {isPending ? 'Deleting...' : 'Confirm delete'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => setConfirmDeleteId(selectedMember.id)}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-[10px] text-[13px] font-semibold border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Delete staff member
+                </button>
+              )}
+            </div>
+
+
           </div>
         </div>
       )}
