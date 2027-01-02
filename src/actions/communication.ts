@@ -171,6 +171,125 @@ function isNotificationsTableUnavailable(error: { code?: string; message?: strin
   );
 }
 
+async function insertNotificationsBestEffort(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  recipientIds: string[],
+  notification: {
+    title: string;
+    message: string;
+    type: 'announcement' | 'incident';
+    link?: string;
+  }
+): Promise<void> {
+  const title = notification.title.trim();
+  const message = notification.message.trim();
+  if (!title || title.length > 200 || !message || message.length > 1000) {
+    console.error('Skipped invalid notification content.');
+    return;
+  }
+
+  const uniqueRecipientIds = [...new Set(recipientIds.filter(isValidUuid))];
+  if (uniqueRecipientIds.length === 0) return;
+
+  try {
+    const { error } = await supabase.from('notifications').insert(
+      uniqueRecipientIds.map((userId) => ({
+        user_id: userId,
+        title,
+        message,
+        type: notification.type,
+        link: notification.link,
+        is_read: false,
+      }))
+    );
+    if (error) console.error('Best-effort notification insert failed:', error);
+  } catch (error) {
+    console.error('Unexpected best-effort notification insert failure:', error);
+  }
+}
+
+async function resolveActiveStaffNotificationRecipients(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  targetClass: string
+): Promise<string[]> {
+  if (targetClass === 'Parents') return [];
+
+  let staffIds: string[] = [];
+
+  if (targetClass === 'All Classes' || targetClass === 'Staff') {
+    const { data, error } = await supabase
+      .from('staff')
+      .select('profile_id')
+      .eq('status', 'Active')
+      .not('profile_id', 'is', null);
+    if (error) {
+      console.error('Failed to resolve active staff announcement recipients:', error);
+      return [];
+    }
+    staffIds = (data || []).flatMap((row) => row.profile_id ? [row.profile_id] : []);
+  } else {
+    const { data: classRows, error: classError } = await supabase
+      .from('classes')
+      .select('teacher_id')
+      .eq('name', targetClass);
+    if (classError) {
+      console.error('Failed to resolve announcement class recipients:', classError);
+      return [];
+    }
+
+    const teacherIds = [...new Set((classRows || []).flatMap((row) => row.teacher_id ? [row.teacher_id] : []))];
+    if (teacherIds.length === 0) return [];
+
+    const { data, error } = await supabase
+      .from('staff')
+      .select('profile_id')
+      .in('id', teacherIds)
+      .eq('status', 'Active')
+      .not('profile_id', 'is', null);
+    if (error) {
+      console.error('Failed to resolve active class staff recipients:', error);
+      return [];
+    }
+    staffIds = (data || []).flatMap((row) => row.profile_id ? [row.profile_id] : []);
+  }
+
+  const validProfileIds = [...new Set(staffIds.filter(isValidUuid))];
+  if (validProfileIds.length === 0) return [];
+
+  const { data: profiles, error: profileError } = await supabase
+    .from('profiles')
+    .select('id')
+    .in('id', validProfileIds)
+    .eq('role', 'staff');
+  if (profileError) {
+    console.error('Failed to verify staff announcement recipients:', profileError);
+    return [];
+  }
+
+  return [...new Set((profiles || []).map((profile) => profile.id).filter(isValidUuid))];
+}
+
+async function notifyStaffAboutAnnouncementBestEffort(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  announcement: Pick<StaffAnnouncementItem, 'title' | 'target_class'>,
+  updated = false
+): Promise<void> {
+  try {
+    const recipientIds = await resolveActiveStaffNotificationRecipients(
+      supabase,
+      announcement.target_class || 'All Classes'
+    );
+    await insertNotificationsBestEffort(supabase, recipientIds, {
+      title: updated ? 'Announcement updated' : 'New announcement',
+      message: `${updated ? 'Updated' : 'New'} announcement: ${announcement.title}`,
+      type: 'announcement',
+      link: '/staff/communication',
+    });
+  } catch (error) {
+    console.error('Best-effort announcement notification workflow failed:', error);
+  }
+}
+
 /**
  * Resolves the authenticated staff context and their assigned classes.
  *
@@ -1335,10 +1454,31 @@ export async function updateAdminIncidentStatus(params: {
     updatePayload.admin_notes = trimmedNotes || null;
   }
 
+  const reportId = params.reportId.trim();
+  const { data: currentReport, error: currentReportError } = await auth.supabase
+    .from('incident_reports')
+    .select('id, reporter_profile_id, status, admin_notes')
+    .eq('id', reportId)
+    .maybeSingle();
+  if (currentReportError) {
+    console.error('Failed to load incident before admin review update:', currentReportError);
+    return { success: false, error: 'Unable to save the incident review. Please try again.' };
+  }
+  if (!currentReport) {
+    return { success: false, error: 'Incident report not found or unavailable.' };
+  }
+
+  const statusChanged = currentReport.status !== params.status;
+  const notesChanged = Object.prototype.hasOwnProperty.call(params, 'adminNotes') &&
+    (currentReport.admin_notes || null) !== (updatePayload.admin_notes || null);
+  if (!statusChanged && !notesChanged) {
+    return { success: true };
+  }
+
   const { data, error } = await auth.supabase
     .from('incident_reports')
     .update(updatePayload)
-    .eq('id', params.reportId.trim())
+    .eq('id', reportId)
     .select('id')
     .maybeSingle();
 
@@ -1349,6 +1489,17 @@ export async function updateAdminIncidentStatus(params: {
   if (!data) {
     return { success: false, error: 'Incident report not found or unavailable.' };
   }
+
+  await insertNotificationsBestEffort(
+    auth.supabase,
+    [currentReport.reporter_profile_id],
+    {
+      title: 'Incident report updated',
+      message: `Incident ${currentReport.id} status: ${params.status}.`,
+      type: 'incident',
+      link: '/staff/communication',
+    }
+  );
 
   revalidatePath('/admin/communication');
   revalidatePath('/staff/communication');
@@ -1406,6 +1557,7 @@ export async function createAdminAnnouncement(formData: FormData): Promise<{
       .single();
 
     if (!error) {
+      await notifyStaffAboutAnnouncementBestEffort(auth.supabase, data as StaffAnnouncementItem);
       revalidatePath('/admin/communication');
       revalidatePath('/staff/communication');
       revalidatePath('/parent/announcements');
@@ -1508,6 +1660,27 @@ export async function updateAdminAnnouncement(formData: FormData): Promise<{
   if ('error' in parsed) return { success: false, error: parsed.error };
 
   try {
+    const { data: existing, error: existingError } = await auth.supabase
+      .from('announcements')
+      .select('id, title, category, content, target_class, published_by, published_at, is_important')
+      .eq('id', id)
+      .maybeSingle();
+    if (existingError) {
+      console.error('Failed to load announcement before update:', existingError);
+      return { success: false, error: 'Unable to update the announcement right now. Please try again.' };
+    }
+    if (!existing) return { success: false, error: 'Announcement not found or no longer available.' };
+
+    const materiallyChanged =
+      existing.title !== parsed.title ||
+      existing.category !== parsed.category ||
+      existing.content !== parsed.content ||
+      (existing.target_class || 'All Classes') !== parsed.targetClass ||
+      existing.is_important !== parsed.isImportant;
+    if (!materiallyChanged) {
+      return { success: true, announcement: existing as StaffAnnouncementItem };
+    }
+
     const { data, error } = await auth.supabase
       .from('announcements')
       .update({
@@ -1527,6 +1700,7 @@ export async function updateAdminAnnouncement(formData: FormData): Promise<{
     }
     if (!data) return { success: false, error: 'Announcement not found or no longer available.' };
 
+    await notifyStaffAboutAnnouncementBestEffort(auth.supabase, data as StaffAnnouncementItem, true);
     revalidatePath('/admin/communication');
     revalidatePath('/staff/communication');
     revalidatePath('/parent/announcements');
