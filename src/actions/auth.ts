@@ -8,6 +8,7 @@ import {
 } from '@/lib/validations/auth';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import type { PortalUserSummary } from '@/types/auth';
 
 export async function login(formData: FormData) {
   const email = (formData.get('email') as string)?.trim();
@@ -199,14 +200,7 @@ export async function resetPassword(
   };
 }
 
-export interface PortalUserSummary {
-  fullName: string;
-  email: string;
-  phone: string;
-  role: string;
-  initials: string;
-  unreadNotifications: number;
-}
+export type { PortalUserSummary } from '@/types/auth';
 
 export async function getPortalUserSummary(): Promise<PortalUserSummary | null> {
   const supabase = await createClient();

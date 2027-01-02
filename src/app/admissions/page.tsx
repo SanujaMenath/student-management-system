@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { CalendarClock, CheckCircle2, FileText, Send } from 'lucide-react';
 import DownloadAdmissionForm from '@/components/admissions/download-admission-form';
+import PublicNavbar from '@/components/shared/PublicNavbar';
+import Footer from '@/components/shared/Footer';
 
 export const metadata: Metadata = {
   title: 'Admissions | Handahamy Educational Institute',
@@ -33,28 +34,10 @@ const steps = [
 
 export default function PublicAdmissionsPage() {
   return (
-    <div className="min-h-screen bg-white font-sans text-[#374151]">
-      {/* Simple top bar */}
-      <header className="border-b border-[#E5E7EB] bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-          <Link href="/" className="block">
-            <span className="block text-[20px] font-extrabold tracking-wide text-[#082F27]">HANDAHAMY</span>
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#6B7280]">
-              Educational Institute
-            </span>
-          </Link>
-          <nav className="flex items-center gap-5 text-[14px] font-medium">
-            <Link href="/" className="text-[#374151] hover:text-[#082F27]">
-              Home
-            </Link>
-            <Link href="/auth/login" className="rounded-[12px] bg-[#082F27] px-4 py-2 font-semibold text-white hover:bg-[#0C4A35]">
-              Login
-            </Link>
-          </nav>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-white font-sans text-[#374151]">
+      <PublicNavbar />
 
-      <main className="mx-auto max-w-5xl space-y-10 px-5 py-12">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-10 px-6 py-12">
         {/* Intro */}
         <section>
           <p className="text-[12px] font-semibold uppercase tracking-wider text-[#187055]">Admissions</p>
@@ -92,9 +75,7 @@ export default function PublicAdmissionsPage() {
         </section>
       </main>
 
-      <footer className="border-t border-[#E5E7EB] py-6 text-center text-[12px] text-[#9CA3AF]">
-        © {new Date().getFullYear()} Handahamy Educational Institute
-      </footer>
+      <Footer />
     </div>
   );
 }

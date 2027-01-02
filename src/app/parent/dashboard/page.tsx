@@ -1,6 +1,3 @@
-'use client';
-
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Baby,
@@ -13,7 +10,6 @@ import {
   Bell,
   CheckCircle2,
   Clock,
-  Loader2,
 } from 'lucide-react';
 import { getPortalUserSummary } from '@/actions/auth';
 import {
@@ -23,31 +19,6 @@ import {
 } from '@/actions/children';
 import { getParentLearningMaterials } from '@/actions/learning-materials';
 import { getParentEvents } from '@/actions/parent-events';
-
-interface ChildSummary {
-  id: string;
-  fullName: string;
-  admissionNumber: string;
-  className: string;
-  teacherName: string;
-}
-
-interface UpdateRow {
-  id: string;
-  initials: string;
-  title: string;
-  subtitle: string;
-  time: string;
-}
-
-interface EventRow {
-  id: string;
-  title: string;
-  date: string;
-  time: string;
-  location: string;
-}
-
 
 const mockAttendance = {
   rate: '94%',
@@ -79,178 +50,141 @@ function getInitials(text: string): string {
   return text.slice(0, 2).toUpperCase() || 'AN';
 }
 
-export default function ParentDashboardPage() {
-  const [loading, setLoading] = useState(true);
-  const [parentName, setParentName] = useState('Parent');
-  const [child, setChild] = useState<ChildSummary | null>(null);
-  const [pendingBalance, setPendingBalance] = useState(0);
-  const [nextDueDate, setNextDueDate] = useState<string | null>(null);
-  const [materialsCount, setMaterialsCount] = useState(0);
-  const [upcomingEvents, setUpcomingEvents] = useState<EventRow[]>([]);
-  const [recentUpdates, setRecentUpdates] = useState<UpdateRow[]>([]);
+export default async function ParentDashboardPage() {
+  // Runs truly in parallel on the server in 1 request (no proxy.ts x6!)
+  const [summaryRes, childrenRes, invoicesRes, eventsRes, announcementsRes] =
+    await Promise.allSettled([
+      getPortalUserSummary(),
+      getMyChildren(),
+      getParentInvoices(),
+      getParentEvents(),
+      getParentAnnouncements(),
+    ]);
 
-  useEffect(() => {
-    let active = true;
+  // 1. Parent name
+  let parentName = 'Parent';
+  if (summaryRes.status === 'fulfilled' && summaryRes.value) {
+    const val = summaryRes.value as {
+      fullName?: string;
+      full_name?: string;
+      name?: string;
+    };
+    parentName = val.fullName ?? val.full_name ?? val.name ?? 'Parent';
+  }
 
-    async function loadDashboard() {
-      try {
-        const [summaryRes, childrenRes, invoicesRes, eventsRes, announcementsRes] =
-          await Promise.allSettled([
-            getPortalUserSummary(),
-            getMyChildren(),
-            getParentInvoices(),
-            getParentEvents(),
-            getParentAnnouncements(),
-          ]);
+  // 2. Active child
+  let child: {
+    id: string;
+    fullName: string;
+    admissionNumber: string;
+    className: string;
+    teacherName: string;
+  } | null = null;
 
-        if (!active) return;
-
-        // 1. Parent name
-        if (summaryRes.status === 'fulfilled' && summaryRes.value) {
-          const val = summaryRes.value as {
-            fullName?: string;
-            full_name?: string;
+  if (childrenRes.status === 'fulfilled' && Array.isArray(childrenRes.value)) {
+    const first = childrenRes.value[0] as
+      | {
+          id?: string;
+          first_name?: string;
+          last_name?: string;
+          full_name?: string;
+          admission_number?: string;
+          class_name?: string;
+          classes?: {
             name?: string;
-          };
-          const resolvedName = val.fullName ?? val.full_name ?? val.name;
-          if (resolvedName) setParentName(resolvedName);
+            teacher?: { full_name?: string } | null;
+            staff?: { full_name?: string } | null;
+          } | null;
+          teacher_name?: string;
         }
+      | undefined;
 
-        // 2. Active child
-        let activeChildId = '';
-        if (childrenRes.status === 'fulfilled' && Array.isArray(childrenRes.value)) {
-          const first = childrenRes.value[0] as
-            | {
-                id?: string;
-                first_name?: string;
-                last_name?: string;
-                full_name?: string;
-                admission_number?: string;
-                class_name?: string;
-                classes?: {
-                  name?: string;
-                  teacher?: { full_name?: string } | null;
-                  staff?: { full_name?: string } | null;
-                } | null;
-                teacher_name?: string;
-              }
-            | undefined;
+    if (first?.id) {
+      child = {
+        id: first.id,
+        fullName:
+          first.full_name?.trim() ||
+          `${first.first_name ?? ''} ${first.last_name ?? ''}`.trim() ||
+          'Student',
+        admissionNumber: first.admission_number ?? 'N/A',
+        className: first.classes?.name ?? first.class_name ?? 'Unassigned',
+        teacherName:
+          first.classes?.teacher?.full_name ??
+          first.classes?.staff?.full_name ??
+          first.teacher_name ??
+          'Class Teacher',
+      };
+    }
+  }
 
-          if (first?.id) {
-            activeChildId = first.id;
-            setChild({
-              id: first.id,
-              fullName:
-                first.full_name?.trim() ||
-                `${first.first_name ?? ''} ${first.last_name ?? ''}`.trim() ||
-                'Student',
-              admissionNumber: first.admission_number ?? 'N/A',
-              className: first.classes?.name ?? first.class_name ?? 'Unassigned',
-              teacherName:
-                first.classes?.teacher?.full_name ??
-                first.classes?.staff?.full_name ??
-                first.teacher_name ??
-                'Class Teacher',
-            });
-          }
-        }
+  // 3. Learning materials count (still runs server-side with zero extra HTTP roundtrip)
+  let materialsCount = 0;
+  if (child?.id) {
+    const matRes = await getParentLearningMaterials(child.id);
+    if (matRes?.success && Array.isArray(matRes.materials)) {
+      materialsCount = matRes.materials.length;
+    }
+  }
 
-        // 3. Invoices / pending balance
-        if (invoicesRes.status === 'fulfilled' && Array.isArray(invoicesRes.value)) {
-          let totalPending = 0;
-          let earliestDue: string | null = null;
+  // 4. Invoices / pending balance
+  let pendingBalance = 0;
+  let nextDueDate: string | null = null;
+  if (invoicesRes.status === 'fulfilled' && Array.isArray(invoicesRes.value)) {
+    for (const inv of invoicesRes.value as Array<{
+      amount?: number | string;
+      amount_paid?: number | string;
+      status?: string;
+      due_date?: string | null;
+    }>) {
+      const status = (inv.status ?? '').toLowerCase();
+      if (status === 'paid' || status === 'cancelled') continue;
+      pendingBalance += Math.max(
+        0,
+        Number(inv.amount ?? 0) - Number(inv.amount_paid ?? 0)
+      );
+      if (inv.due_date && (!nextDueDate || inv.due_date < nextDueDate)) {
+        nextDueDate = inv.due_date;
+      }
+    }
+  }
 
-          for (const inv of invoicesRes.value as Array<{
-            amount?: number | string;
-            amount_paid?: number | string;
-            status?: string;
-            due_date?: string | null;
-          }>) {
-            const status = (inv.status ?? '').toLowerCase();
-            if (status === 'paid' || status === 'cancelled') continue;
-            const remaining = Math.max(
-              0,
-              Number(inv.amount ?? 0) - Number(inv.amount_paid ?? 0)
-            );
-            totalPending += remaining;
-            if (inv.due_date && (!earliestDue || inv.due_date < earliestDue)) {
-              earliestDue = inv.due_date;
-            }
-          }
+  // 5. Upcoming events
+  const upcomingEvents =
+    eventsRes.status === 'fulfilled' && eventsRes.value.success
+      ? eventsRes.value.upcoming.slice(0, 3).map((ev) => ({
+          id: String(ev.id),
+          title: ev.title ?? 'School Event',
+          date: formatDate(ev.event_date),
+          time: ev.event_time ?? 'TBD',
+          location: ev.location ?? 'Institute Campus',
+        }))
+      : [];
 
-          setPendingBalance(totalPending);
-          setNextDueDate(earliestDue);
-        }
-
-                // 4. Upcoming events
-        if (
-          eventsRes.status === 'fulfilled' &&
-          eventsRes.value.success
-        ) {
-          setUpcomingEvents(
-            eventsRes.value.upcoming.slice(0, 3).map((ev) => ({
-              id: String(ev.id),
-              title: ev.title ?? 'School Event',
-              date: formatDate(ev.event_date),
-              time: ev.event_time ?? 'TBD',
-              location: ev.location ?? 'Institute Campus',
-            }))
-          );
-        }
-
-        // 5. Recent updates
-        if (
-          announcementsRes.status === 'fulfilled' &&
-          Array.isArray(announcementsRes.value)
-        ) {
-          const rows = announcementsRes.value as Array<{
+  // 6. Recent updates
+  const recentUpdates =
+    announcementsRes.status === 'fulfilled' &&
+    Array.isArray(announcementsRes.value)
+      ? (
+          announcementsRes.value as Array<{
             id?: string | number;
             title?: string;
             category?: string | null;
             published_at?: string | null;
             created_at?: string | null;
-          }>;
-          setRecentUpdates(
-            rows.slice(0, 3).map((ann, i) => {
-              const title = ann.title ?? 'Announcement';
-              return {
-                id: String(ann.id ?? `ann-${i}`),
-                initials: getInitials(title),
-                title,
-                subtitle: ann.category ?? 'General Notice',
-                time: formatDate(ann.published_at ?? ann.created_at),
-              };
-            })
-          );
-        }
-
-        // 6. Learning materials count for the active child
-        if (activeChildId) {
-          const matRes = await getParentLearningMaterials(activeChildId);
-          if (active && matRes?.success && Array.isArray(matRes.materials)) {
-            setMaterialsCount(matRes.materials.length);
-          }
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    void loadDashboard();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-20 text-[14px] text-[#6B7280]">
-        <Loader2 className="w-5 h-5 animate-spin text-[#187055]" />
-        Loading dashboard...
-      </div>
-    );
-  }
+          }>
+        )
+          .slice(0, 3)
+          .map((ann, i) => {
+            const title = ann.title ?? 'Announcement';
+            return {
+              id: String(ann.id ?? `ann-${i}`),
+              initials: getInitials(title),
+              title,
+              subtitle: ann.category ?? 'General Notice',
+              time: formatDate(ann.published_at ?? ann.created_at),
+            };
+          })
+      : [];
 
   return (
     <div className="space-y-8 font-sans">
