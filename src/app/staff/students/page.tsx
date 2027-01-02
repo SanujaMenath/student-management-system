@@ -16,6 +16,7 @@ import {
   UserRound,
   Phone,
   ClipboardList,
+  CalendarCheck,
 } from "lucide-react";
 import {
   getStaffStudents,
@@ -25,6 +26,7 @@ import {
 } from "@/actions/staff";
 
 import type { StudentRecord } from "@/actions/students";
+import AttendanceDialog from "./AttendanceDialog";
 
 type Student = {
   id: string;
@@ -137,6 +139,7 @@ function StudentsContent() {
   const [attendanceFilter, setAttendanceFilter] = useState("All");
 
   const [showProgressModal, setShowProgressModal] = useState(false);
+  const [attendanceStudentId, setAttendanceStudentId] = useState<string | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showFiltersModal, setShowFiltersModal] = useState(false);
 
@@ -276,6 +279,16 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
           </p>
         </div>
 
+<div className="flex flex-wrap items-center gap-3">
+  <button
+    type="button"
+    onClick={() => setAttendanceStudentId("")}
+    disabled={loading || students.length === 0}
+    className="inline-flex items-center gap-2 rounded-xl border border-[#B8D3C8] bg-white px-5 py-3 text-sm font-semibold text-[#187055] hover:bg-[#F5F8F7] disabled:opacity-50"
+  >
+    <CalendarCheck size={18} />
+    Mark attendance
+  </button>
         <button
           type="button"
           onClick={() => openProgressModal()}
@@ -284,6 +297,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
           Record progress
           <ArrowRight size={18} />
         </button>
+</div>
       </div>
 
       {/* Class access banner */}
@@ -488,7 +502,14 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
         </div>
       )}
 
-      {/* Record Progress Modal */}
+      {attendanceStudentId !== null && (
+  <AttendanceDialog
+    students={students}
+    initialStudentId={attendanceStudentId}
+    onClose={() => setAttendanceStudentId(null)}
+  />
+)}
+{/* Record Progress Modal */}
       {showProgressModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#082F27]/70 p-4 backdrop-blur-sm">
           <div
