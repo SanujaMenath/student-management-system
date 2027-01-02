@@ -8,7 +8,7 @@ export default async function ParentProfilePage() {
     <div className="space-y-6 font-sans text-[#374151]">
       <div>
         <p className="text-[12px] font-medium tracking-widest uppercase text-[#6B7280]">PARENT PORTAL</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#082F27]">Profile & settings</h1>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#082F27]">Profile</h1>
         <p className="mt-1 text-[14px] text-[#6B7280]">Manage your account details and password.</p>
       </div>
 

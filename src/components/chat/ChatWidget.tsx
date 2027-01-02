@@ -207,16 +207,18 @@ export default function ChatWidget() {
       {/* Floating Pill Toggle Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0C4A35] hover:bg-[#072B20] text-white text-xs font-semibold shadow-lg hover:shadow-xl transition-all duration-150 cursor-pointer"
+        aria-label={isOpen ? 'Close chat' : 'Open chat with us'}
+        aria-expanded={isOpen}
+        className="inline-flex items-center gap-3 rounded-full bg-[#0C4A35] px-6 py-4 text-sm font-bold text-white shadow-xl ring-2 ring-white hover:bg-[#072B20] hover:shadow-2xl transition-all duration-150 cursor-pointer"
       >
         {isOpen ? (
           <>
-            <X className="w-3.5 h-3.5" />
+            <X className="h-5 w-5" />
             <span>Chat with us</span>
           </>
         ) : (
           <>
-            <MessageSquare className="w-3.5 h-3.5 fill-white" />
+            <MessageSquare className="h-5 w-5 fill-white" />
             <span>Chat with us</span>
           </>
         )}
