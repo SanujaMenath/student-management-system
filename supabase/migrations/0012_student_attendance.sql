@@ -124,5 +124,34 @@ USING (
       AND s.parent_id = auth.uid()
   )
 );
+CREATE FUNCTION public.get_staff_student_attendance_rates()
+RETURNS TABLE (
+  student_id UUID,
+  attendance_rate INTEGER
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT
+    sa.student_id,
+    ROUND(
+      100.0 * COUNT(*) FILTER (
+        WHERE sa.status IN ('present', 'late')
+      ) / COUNT(*)
+    )::INTEGER AS attendance_rate
+  FROM public.student_attendance sa
+  WHERE public.get_my_role() = 'staff'::public.user_role
+  GROUP BY sa.student_id;
+$$;
+
+REVOKE ALL ON FUNCTION
+  public.get_staff_student_attendance_rates()
+FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION
+  public.get_staff_student_attendance_rates()
+TO authenticated;
 
 COMMIT;

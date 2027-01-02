@@ -196,3 +196,39 @@ export async function saveStudentAttendance(input: {
     data: data as AttendanceRecord,
   };
 }
+
+export async function getStaffAttendanceRates(): Promise<
+  AttendanceResult<Record<string, number>>
+> {
+  const context = await getAuthenticatedStaffContext(
+    "view student attendance rates"
+  );
+
+  if ("error" in context) {
+    return { success: false, error: context.error };
+  }
+
+  const { data, error } = await context.supabase.rpc(
+    "get_staff_student_attendance_rates"
+  );
+
+  if (error) {
+    return {
+      success: false,
+      error: "Unable to retrieve attendance rates.",
+    };
+  }
+
+  const rates: Record<string, number> = {};
+
+  const rows = (data ?? []) as {
+    student_id: string;
+    attendance_rate: number;
+  }[];
+
+  for (const row of rows) {
+    rates[row.student_id] = row.attendance_rate;
+  }
+
+  return { success: true, data: rates };
+}
