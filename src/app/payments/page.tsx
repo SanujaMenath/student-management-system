@@ -18,6 +18,8 @@ import {
   type InvoiceLookupResponse,
 } from "@/actions/payments";
 import { createStripeCheckoutSession, verifyAndMarkInvoicePaid } from "@/actions/stripe";
+import PublicNavbar from "@/components/shared/PublicNavbar";
+import Footer from "@/components/shared/Footer";
 
 interface PaymentDataState {
   student: NonNullable<InvoiceLookupResponse["student"]>;
@@ -126,38 +128,20 @@ function PaymentsContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6F5] text-slate-900 flex flex-col justify-between">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200/80">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex flex-col">
-            <span className="text-base font-extrabold tracking-wider uppercase text-slate-900">
-              HANDAHAMY
-            </span>
-            <span className="text-[9px] tracking-widest text-slate-400 uppercase font-semibold">
-              EDUCATIONAL INSTITUTE
-            </span>
-          </Link>
-          <Link
-            href="/"
-            className="text-xs font-semibold text-slate-600 hover:text-slate-900 transition"
-          >
-            &larr; Back to Home
-          </Link>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-white text-[#374151]">
+      <PublicNavbar />
 
       {/* Main Content */}
-      <main className="max-w-4xl mx-auto w-full px-6 py-12 flex-1">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-12">
         <div className="text-center max-w-xl mx-auto mb-10">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-[#0C4A35] text-xs font-bold mb-3">
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Stripe Encrypted Payment</span>
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-3xl font-extrabold text-[#082F27] tracking-tight">
             Handahamy Tuition & Care Fees
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-2 leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#6B7280] mt-2 leading-relaxed">
             Enter your child&apos;s Admission Number (e.g. HDM-0241) to look up
             outstanding invoices and proceed to Stripe checkout.
           </p>
@@ -165,21 +149,21 @@ function PaymentsContent() {
 
         {/* Success / Verification Banner */}
         {paymentStatus === "success" && verificationState.status === "verified" && (
-          <div className="bg-white rounded-3xl p-8 max-w-md mx-auto border border-emerald-100 shadow-xl text-center space-y-4 mb-8">
+          <div className="bg-white rounded-3xl p-8 max-w-md mx-auto border border-[#D8E4DF] shadow-xl text-center space-y-4 mb-8">
             <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900">
+            <h3 className="text-xl font-bold text-[#082F27]">
               Payment Completed!
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#6B7280]">
               Invoice{" "}
-              <strong className="text-slate-800">{paidInvoiceNo}</strong> has
+              <strong className="text-[#082F27]">{paidInvoiceNo}</strong> has
               been verified and cleared via Stripe.
             </p>
             <Link
               href="/payments"
-              className="inline-block w-full py-3 rounded-xl bg-[#0C4A35] hover:bg-[#072B20] text-white text-xs font-semibold transition"
+              className="inline-block w-full py-3 rounded-xl bg-[#187055] hover:bg-[#145C46] text-white text-xs font-semibold transition"
             >
               Done
             </Link>
@@ -189,13 +173,13 @@ function PaymentsContent() {
         {paymentStatus === "success" &&
           (verificationState.status === "idle" ||
             verificationState.status === "verifying") && (
-            <div className="bg-white rounded-3xl p-8 max-w-md mx-auto border border-slate-200 shadow-sm text-center space-y-3 mb-8">
-              <h3 className="text-base font-bold text-slate-900">
+            <div className="bg-white rounded-3xl p-8 max-w-md mx-auto border border-[#D8E4DF] shadow-sm text-center space-y-3 mb-8">
+              <h3 className="text-base font-bold text-[#082F27]">
                 Verifying Payment...
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#6B7280]">
                 Confirming your Stripe checkout session for invoice{" "}
-                <strong className="text-slate-800">{paidInvoiceNo}</strong>.
+                <strong className="text-[#082F27]">{paidInvoiceNo}</strong>.
               </p>
             </div>
           )}
@@ -223,19 +207,19 @@ function PaymentsContent() {
         {!(paymentStatus === "success" && verificationState.status === "verified") && (
           <div className="space-y-6">
             {/* Lookup Card */}
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm max-w-lg mx-auto">
+            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D8E4DF] shadow-sm max-w-lg mx-auto">
               <form onSubmit={handleLookup} className="space-y-4">
-                <label className="block text-xs font-bold text-slate-800">
+                <label className="block text-xs font-bold text-[#082F27]">
                   Student Admission ID
                 </label>
                 <div className="relative">
-                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
                   <input
                     type="text"
                     value={admissionIndex}
                     onChange={(e) => setAdmissionIndex(e.target.value)}
                     placeholder="e.g. HDM-0241"
-                    className="w-full pl-10 pr-4 py-3 text-xs uppercase tracking-wider rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0C4A35]/20 focus:border-[#0C4A35]"
+                    className="w-full pl-10 pr-4 py-3 text-xs uppercase tracking-wider rounded-xl border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
                     required
                   />
                 </div>
@@ -243,7 +227,7 @@ function PaymentsContent() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 rounded-xl bg-[#0C4A35] hover:bg-[#072B20] text-white text-xs font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60"
+                  className="w-full py-3 rounded-xl bg-[#187055] hover:bg-[#145C46] text-white text-xs font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60"
                 >
                   {loading ? "Searching Records..." : "Check Outstanding Fees"}
                   <ArrowRight className="w-4 h-4" />
@@ -256,15 +240,18 @@ function PaymentsContent() {
                   <span>{errorMsg}</span>
                 </div>
               )}
+              <p className="mt-5 text-center text-[11px] text-[#6B7280]">
+                Payments secured by Stripe.
+              </p>
             </div>
 
             {/* Invoice Review & Stripe Checkout Card */}
             {paymentData && (
-              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm max-w-lg mx-auto animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#D8E4DF] shadow-sm max-w-lg mx-auto animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-4 border-b border-[#D8E4DF]">
                   <div className="flex items-center gap-2.5">
-                    <Receipt className="w-5 h-5 text-[#0C4A35]" />
-                    <h3 className="text-sm font-bold text-slate-900">
+                    <Receipt className="w-5 h-5 text-[#187055]" />
+                    <h3 className="text-sm font-bold text-[#082F27]">
                       Invoice {paymentData.invoice.invoice_number}
                     </h3>
                   </div>
@@ -274,46 +261,46 @@ function PaymentsContent() {
                 </div>
 
                 <div className="py-4 space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-[#6B7280]">
                     <span>Student:</span>
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-[#082F27]">
                       {paymentData.student.first_name}{" "}
                       {paymentData.student.last_name}
                     </span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-[#6B7280]">
                     <span>Class / Program:</span>
-                    <span className="font-semibold text-slate-800">
+                    <span className="font-semibold text-[#082F27]">
                       {paymentData.student.classes?.name || "Enrolled"}
                     </span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-[#6B7280]">
                     <span>Billing Term:</span>
-                    <span className="text-slate-800">
+                    <span className="text-[#082F27]">
                       {paymentData.invoice.term} (
                       {paymentData.invoice.billing_month})
                     </span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-[#6B7280]">
                     <span>Due Date:</span>
-                    <span className="text-slate-800">
+                    <span className="text-[#082F27]">
                       {paymentData.invoice.due_date}
                     </span>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex justify-between items-center text-sm font-bold">
+                  <div className="pt-3 border-t border-[#D8E4DF] flex justify-between items-center text-sm font-bold">
                     <span>Total Due:</span>
-                    <span className="text-xl text-[#0C4A35]">
+                    <span className="text-xl text-[#187055]">
                       LKR {Number(paymentData.invoice.amount).toLocaleString()}
                     </span>
                   </div>
                 </div>
 
-                <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
+                <div className="mt-4 pt-4 border-t border-[#D8E4DF] space-y-3">
                   <button
                     onClick={handleStripeCheckout}
                     disabled={isRedirecting}
-                    className="w-full py-3.5 rounded-xl bg-[#0C4A35] hover:bg-[#072B20] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                    className="w-full py-3.5 rounded-xl bg-[#187055] hover:bg-[#145C46] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
                   >
                     <CreditCard className="w-4 h-4" />
                     <span>
@@ -329,9 +316,7 @@ function PaymentsContent() {
         )}
       </main>
 
-      <footer className="py-6 text-center text-xs text-slate-400 border-t border-slate-200/60">
-        Handahamy Educational Institute · Payments secured by Stripe
-      </footer>
+      <Footer />
     </div>
   );
 }
