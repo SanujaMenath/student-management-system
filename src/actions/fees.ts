@@ -414,7 +414,7 @@ export async function recordManualPayment(input: {
     fieldErrors.amount = 'Payment amount must be greater than zero.';
   }
 
-  const allowedMethods = ['cash', 'bank_transfer', 'card', 'other'];
+  const allowedMethods = ['cash', 'bank_transfer', 'card', 'online_gateway'];
   const normalizedMethod = paymentMethod.trim().toLowerCase();
   if (!allowedMethods.includes(normalizedMethod)) {
     fieldErrors.payment_method = 'Invalid payment method.';
@@ -426,7 +426,7 @@ export async function recordManualPayment(input: {
 
   const { data: invoice, error: fetchError } = await auth.supabase
     .from('fee_invoices')
-    .select('id, amount, amount_paid, status')
+    .select('id, student_id, amount, amount_paid, status')
     .eq('id', invoiceId)
     .single();
 
@@ -484,6 +484,27 @@ export async function recordManualPayment(input: {
     .single();
 
   if (updateError) return { error: updateError.message, fieldErrors: undefined };
+
+  const { error: ledgerError } = await auth.supabase.from('payments').insert({
+    invoice_id: invoiceId,
+    student_id: invoice.student_id ?? null,
+    amount,
+    currency: 'LKR',
+    status: 'paid',
+    payment_method: normalizedMethod,
+    reference_no: referenceNo?.trim() || null,
+    receipt_number: receiptNumber,
+    paid_at: paidAt,
+    notes: input.notes?.trim() || null,
+  });
+
+  if (ledgerError) {
+    console.error('Failed to record manual payment in payments ledger:', ledgerError.message);
+    return {
+      error: 'Payment was applied to the invoice but could not be recorded in the payment ledger.',
+      fieldErrors: undefined,
+    };
+  }
 
   const stu = updated.student as unknown as {
     admission_number?: string;

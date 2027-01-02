@@ -1,17 +1,10 @@
 'use server';
 
 import { stripe } from '@/lib/payments/stripe';
-import { createClient } from '@supabase/supabase-js';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { isValidUuid } from '@/lib/supabase/filter-utils';
-
-function getSupabaseAdmin() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
-  );
-}
+import { recordStripeLedgerPayment } from '@/lib/payments/stripe-ledger';
 
 interface CreateCheckoutParams {
   invoiceId: string;
@@ -28,7 +21,7 @@ export async function createStripeCheckoutSession(params: CreateCheckoutParams) 
       return { error: 'Invalid invoice identifier.' };
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
+    const supabaseAdmin = createAdminClient();
     const { data: invoice, error: invoiceErr } = await supabaseAdmin
       .from('fee_invoices')
       .select('id, invoice_number, amount, amount_paid, status, billing_month')
@@ -126,10 +119,10 @@ export async function verifyAndMarkInvoicePaid(
       };
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
+    const supabaseAdmin = createAdminClient();
     const { data: inv, error: fetchErr } = await supabaseAdmin
       .from('fee_invoices')
-      .select('id, invoice_number, amount, amount_paid, status')
+      .select('id, invoice_number, amount, amount_paid, status, student_id')
       .eq('id', invoiceId)
       .eq('invoice_number', invoiceNumber)
       .maybeSingle();
@@ -137,10 +130,6 @@ export async function verifyAndMarkInvoicePaid(
     if (fetchErr || !inv) {
       console.error('Invoice not found for marking paid:', fetchErr);
       return { success: false, error: 'Invoice record not found.' };
-    }
-
-    if (inv.status === 'paid') {
-      return { success: true, alreadyPaid: true };
     }
 
     const expectedCents = Math.round(
@@ -160,36 +149,66 @@ export async function verifyAndMarkInvoicePaid(
     const paymentIntentId =
       typeof session.payment_intent === 'string'
         ? session.payment_intent
-        : session.payment_intent?.id ?? cleanSessionId;
+        : session.payment_intent?.id ?? null;
+    const referenceNo = paymentIntentId ?? cleanSessionId;
+    const paidAmount = session.amount_total / 100;
+    const paidAt = new Date().toISOString();
 
-    const { data: updatedRows, error: updateErr } = await supabaseAdmin
-      .from('fee_invoices')
-      .update({
-        status: 'paid',
-        amount_paid: inv.amount,
-        payment_method: 'card',
-        reference_no: paymentIntentId,
-        paid_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', inv.id)
-      .eq('status', 'pending')
-      .select('id');
+    let alreadyPaid = inv.status === 'paid';
 
-    if (updateErr) {
-      console.error('Error updating invoice status:', updateErr.message);
-      return { success: false, error: 'Failed to update invoice status.' };
+    if (!alreadyPaid) {
+      const { data: updatedRows, error: updateErr } = await supabaseAdmin
+        .from('fee_invoices')
+        .update({
+          status: 'paid',
+          amount_paid: inv.amount,
+          payment_method: 'card',
+          reference_no: referenceNo,
+          paid_at: paidAt,
+          updated_at: paidAt,
+        })
+        .eq('id', inv.id)
+        .eq('status', 'pending')
+        .select('id');
+
+      if (updateErr) {
+        console.error('Error updating invoice status:', updateErr.message);
+        return { success: false, error: 'Failed to update invoice status.' };
+      }
+
+      if (!updatedRows || updatedRows.length === 0) {
+        alreadyPaid = true;
+      }
     }
 
-    if (!updatedRows || updatedRows.length === 0) {
+    const ledger = await recordStripeLedgerPayment(supabaseAdmin, {
+      invoiceId: inv.id,
+      studentId: inv.student_id ?? null,
+      amount: paidAmount,
+      sessionId: cleanSessionId,
+      paymentIntentId,
+      referenceNo,
+      paidAt,
+    });
+
+    if (ledger.error) {
+      console.error('Error recording Stripe payment in ledger:', ledger.error);
+      if (!alreadyPaid) {
+        return {
+          success: false,
+          error: 'Payment was applied but could not be recorded in the payment ledger.',
+        };
+      }
       return { success: true, alreadyPaid: true };
     }
 
-    revalidatePath('/admin/fees');
-    revalidatePath('/admin/dashboard');
-    revalidatePath('/payments');
+    if (!alreadyPaid) {
+      revalidatePath('/admin/fees');
+      revalidatePath('/admin/dashboard');
+      revalidatePath('/payments');
+    }
 
-    return { success: true };
+    return alreadyPaid ? { success: true, alreadyPaid: true } : { success: true };
   } catch (e: unknown) {
     console.error('Failed to verify invoice:', e);
     return {

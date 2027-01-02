@@ -16,6 +16,7 @@ import {
   LogOut,
   MessageSquare,
   Search,
+  Settings,
   UserRound,
 } from "lucide-react";
 import { getPortalUserSummary, logout } from "@/actions/auth";
@@ -33,6 +34,7 @@ const navItems = [
   { label: "Events", href: "/parent/events", icon: CalendarDays },
   { label: "Announcements", href: "/parent/announcements", icon: Bell },
   { label: "Child profile", href: "/parent/child-profile", icon: UserRound },
+  { label: "Profile & settings", href: "/parent/profile", icon: Settings },
 ];
 
 function getInitials(fullName: string): string {

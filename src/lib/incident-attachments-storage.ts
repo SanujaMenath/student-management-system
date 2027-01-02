@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * Storage constants for Incident Attachments (Staff & Admin Communication Module)
  */
 export const INCIDENT_ATTACHMENTS_BUCKET = 'incident-attachments';
-export const MAX_INCIDENT_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10 MB limit
+export const MAX_INCIDENT_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5 MB limit
 export const DEFAULT_SIGNED_URL_EXPIRY_SECONDS = 3600; // 1 hour
 
 /**
@@ -13,8 +13,6 @@ export const DEFAULT_SIGNED_URL_EXPIRY_SECONDS = 3600; // 1 hour
  */
 export const CANONICAL_MIME_BY_EXT: Record<string, string> = {
   pdf: 'application/pdf',
-  doc: 'application/msword',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
@@ -34,22 +32,6 @@ export const COMPATIBLE_MIMES_BY_EXT: Record<string, string[]> = {
     'applications/vnd.pdf',
     'text/pdf',
     'text/x-pdf',
-  ],
-  doc: [
-    'application/msword',
-    'application/doc',
-    'appl/text',
-    'application/vnd.msword',
-    'application/vnd.ms-word',
-    'application/winword',
-    'application/word',
-    'application/x-msw',
-    'application/x-msword',
-  ],
-  docx: [
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/zip',
-    'application/x-zip',
   ],
   jpg: ['image/jpeg', 'image/pjpeg', 'image/jpg'],
   jpeg: ['image/jpeg', 'image/pjpeg', 'image/jpg'],

@@ -424,7 +424,7 @@ export async function getStaffLearningMaterials(
         success: false,
         materials: [],
         error:
-          'Database schema configuration error: table "learning_materials" does not exist. Please apply migration 010_staff_learning_management.sql to your Supabase project.',
+          'Database schema configuration error: table "learning_materials" does not exist. Please ensure the database migrations have been applied to Supabase.',
       };
     }
     return {
@@ -550,7 +550,7 @@ export async function getParentLearningMaterials(
       return {
         success: false,
         error:
-          'Database schema configuration error: table "learning_materials" does not exist. Please apply migration 010_staff_learning_management.sql to your Supabase project.',
+          'Database schema configuration error: table "learning_materials" does not exist. Please ensure the database migrations have been applied to Supabase.',
       };
     }
     return {
@@ -784,15 +784,15 @@ export async function uploadLearningMaterial(
     let diagnosticError = rawError;
     if (rawError.toLowerCase().includes('bucket not found')) {
       diagnosticError =
-        'Storage configuration error: private bucket "learning-materials" does not exist. Please apply migration 010_staff_learning_management.sql or create the bucket in Supabase.';
+        'Storage configuration error: private bucket "learning-materials" does not exist. Please ensure the database migrations have been applied to Supabase.';
     } else if (
       rawError.toLowerCase().includes('row-level security') ||
       rawError.toLowerCase().includes('policy')
     ) {
       diagnosticError =
-        'Storage authorization error: upload rejected by row-level security policy. Please verify migration 010 storage policies are applied and your staff profile is assigned to this class.';
+        'Storage authorization error: upload rejected by row-level security policy. Please verify the 0010 storage policies are applied and your staff profile is assigned to this class.';
     } else if (rawError.toLowerCase().includes('mime')) {
-      diagnosticError = `File format rejected by storage: ${rawError}. Please ensure migration 010 bucket configuration includes this MIME type.`;
+      diagnosticError = `File format rejected by storage: ${rawError}. Please ensure the 0010 bucket configuration includes this MIME type.`;
     }
     return {
       success: false,
@@ -835,7 +835,7 @@ export async function uploadLearningMaterial(
       return {
         success: false,
         error:
-          'Database schema configuration error: table "learning_materials" does not exist. Please apply migration 010_staff_learning_management.sql to your Supabase project.',
+          'Database schema configuration error: table "learning_materials" does not exist. Please ensure the database migrations have been applied to Supabase.',
       };
     }
     if (insertError.code === '23514') {
@@ -894,7 +894,7 @@ export async function deleteLearningMaterial(
       return {
         success: false,
         error:
-          'Database schema configuration error: table "learning_materials" does not exist. Please apply migration 010_staff_learning_management.sql to your Supabase project.',
+          'Database schema configuration error: table "learning_materials" does not exist. Please ensure the database migrations have been applied to Supabase.',
       };
     }
     return {
@@ -994,7 +994,7 @@ export async function getMaterialDownloadUrl(
       return {
         signedUrl: null,
         error:
-          'Database schema configuration error: table "learning_materials" does not exist. Please apply migration 010_staff_learning_management.sql to your Supabase project.',
+          'Database schema configuration error: table "learning_materials" does not exist. Please ensure the database migrations have been applied to Supabase.',
       };
     }
     return {

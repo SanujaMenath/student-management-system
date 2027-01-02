@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
-import { createClient } from '@supabase/supabase-js';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = createAdminClient();
 
 interface CacheEntry {
   reply: string;
@@ -69,7 +66,7 @@ export async function POST(req: NextRequest) {
     // Vector search + live events
     const [knowledgeRes, eventsRes] = await Promise.all([
       supabaseAdmin.rpc('match_nursery_knowledge', {
-        query_embedding: embedding,
+        query_embedding: JSON.stringify(embedding),
         match_threshold: 0.35,
         match_count: 4,
       }),

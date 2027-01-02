@@ -1,18 +1,10 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { careerApplicationTextSchema, validateCareerCv } from '@/lib/validations/careers';
 import { requireAdminContext } from '@/lib/auth/guards';
 import { escapePostgrestFilterPattern } from '@/lib/supabase/filter-utils';
 import { checkRateLimit } from '@/lib/security/rate-limit';
-
-function getAdminClient() {
-  return createSupabaseAdmin(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
-  );
-}
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function POST(request: NextRequest) {
   try {
@@ -65,7 +57,7 @@ export async function POST(request: NextRequest) {
     }
 
     const lowerName = cv.name.toLowerCase();
-    const admin = getAdminClient();
+    const admin = createAdminClient();
     const { data: application, error: insertError } = await admin
       .from('career_applications')
       .insert({
@@ -141,7 +133,7 @@ export async function GET(request: NextRequest) {
   const from = (page - 1) * limit;
   const to = from + limit - 1;
 
-  const admin = getAdminClient();
+  const admin = createAdminClient();
   let query = admin
     .from('career_applications')
     .select('*', { count: 'exact' })
