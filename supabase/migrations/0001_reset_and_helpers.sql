@@ -44,7 +44,7 @@ DROP TABLE IF EXISTS public.staff CASCADE;
 DROP TABLE IF EXISTS public.profiles CASCADE;
 
 -- Legacy helper functions that are no longer part of the consolidated schema
--- (incident-attachment storage is intentionally omitted; see SCHEMA_CHANGES.md).
+-- (incident-attachment storage policies use storage.foldername inline).
 DROP FUNCTION IF EXISTS public.get_uploader_from_incident_path(text) CASCADE;
 DROP FUNCTION IF EXISTS public.is_incident_attachment_referenced(text) CASCADE;
 DROP FUNCTION IF EXISTS public.set_staff_updated_at() CASCADE;

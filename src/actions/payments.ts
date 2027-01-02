@@ -153,6 +153,7 @@ export async function processPortalPayment(params: {
   }
 
   const { supabase } = auth;
+  const paidAt = new Date().toISOString();
 
   const { data: updated, error } = await supabase
     .from('fee_invoices')
@@ -161,12 +162,12 @@ export async function processPortalPayment(params: {
       amount_paid: params.amount,
       payment_method: params.paymentMethod,
       reference_no: referenceNo,
-      paid_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      paid_at: paidAt,
+      updated_at: paidAt,
     })
     .eq('id', params.invoiceId)
     .eq('status', 'pending')
-    .select('id');
+    .select('id, student_id');
 
   if (error) {
     return { error: error.message };
@@ -174,6 +175,24 @@ export async function processPortalPayment(params: {
 
   if (!updated || updated.length === 0) {
     return { error: 'Invoice not found or already settled.' };
+  }
+
+  const { error: ledgerError } = await supabase.from('payments').insert({
+    invoice_id: params.invoiceId,
+    student_id: updated[0].student_id ?? null,
+    amount: params.amount,
+    currency: 'LKR',
+    status: 'paid',
+    payment_method: params.paymentMethod,
+    reference_no: referenceNo,
+    paid_at: paidAt,
+  });
+
+  if (ledgerError) {
+    console.error('Failed to record portal payment in payments ledger:', ledgerError.message);
+    return {
+      error: 'Payment was applied to the invoice but could not be recorded in the payment ledger.',
+    };
   }
 
   revalidatePath('/admin/fees');

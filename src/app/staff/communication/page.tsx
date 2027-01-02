@@ -557,11 +557,11 @@ function ReportIncidentPanel() {
     if (actionTaken.length > 2000) errors.actionTaken = 'Action taken cannot exceed 2000 characters.';
     if (file instanceof File && file.name) {
       const extension = file.name.split('.').pop()?.toLowerCase();
-      const allowedExtensions = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'webp'];
+      const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
       if (file.size === 0) errors.attachment = 'Choose a non-empty file.';
-      else if (file.size > 10 * 1024 * 1024) errors.attachment = 'Attachment must be 10 MB or smaller.';
+      else if (file.size > 5 * 1024 * 1024) errors.attachment = 'Attachment must be 5 MB or smaller.';
       else if (!extension || !allowedExtensions.includes(extension)) {
-        errors.attachment = 'Choose a PDF, DOC, DOCX, JPG, PNG, or WEBP file.';
+        errors.attachment = 'Choose a PDF, JPG, PNG, or WEBP file.';
       }
     }
     return errors;
@@ -682,8 +682,8 @@ function ReportIncidentPanel() {
 
           <div>
             <label htmlFor="incident-attachment" className="text-sm font-semibold text-[#374151]">Attachment <span className="font-normal text-[#6B7280]">(optional)</span></label>
-            <input id="incident-attachment" name="attachment" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp" aria-invalid={Boolean(fieldErrors.attachment)} aria-describedby={fieldErrors.attachment ? 'incident-attachment-error' : 'incident-attachment-hint'} className="mt-1.5 block min-h-11 w-full rounded-xl border border-[#D8E4DF] bg-white text-sm text-[#374151] file:mr-3 file:min-h-11 file:border-0 file:border-r file:border-[#D8E4DF] file:bg-[#F5F8F7] file:px-3 file:text-sm file:font-semibold file:text-[#145C46] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/25" />
-            <p id="incident-attachment-hint" className="mt-1 text-xs text-[#6B7280]">PDF, DOC, DOCX, JPG, JPEG, PNG, or WEBP; maximum 10 MB.</p>
+            <input id="incident-attachment" name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-invalid={Boolean(fieldErrors.attachment)} aria-describedby={fieldErrors.attachment ? 'incident-attachment-error' : 'incident-attachment-hint'} className="mt-1.5 block min-h-11 w-full rounded-xl border border-[#D8E4DF] bg-white text-sm text-[#374151] file:mr-3 file:min-h-11 file:border-0 file:border-r file:border-[#D8E4DF] file:bg-[#F5F8F7] file:px-3 file:text-sm file:font-semibold file:text-[#145C46] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/25" />
+            <p id="incident-attachment-hint" className="mt-1 text-xs text-[#6B7280]">PDF, JPG, JPEG, PNG, or WEBP; maximum 5 MB.</p>
             {fieldErrors.attachment && <p id="incident-attachment-error" className="mt-1 text-xs text-red-700">{fieldErrors.attachment}</p>}
           </div>
 

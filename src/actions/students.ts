@@ -2,10 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireAdminContext, type SupabaseServerClient } from '@/lib/auth/guards';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {
   escapePostgrestFilterPattern,
   isValidUuid,
 } from '@/lib/supabase/filter-utils';
+import { forgotPasswordSchema, passwordSchema } from '@/lib/validations/auth';
 
 export interface StudentFilters {
   search?: string;
@@ -88,34 +90,19 @@ async function ensureClassCapacity(
 
 async function resolveParentId(
   supabase: SupabaseServerClient,
-  explicitParentId: string | null,
-  parentNameOrEmail: string | null
-): Promise<string | null> {
-  if (explicitParentId && isValidUuid(explicitParentId)) {
-    return explicitParentId;
-  }
-  const queryText = parentNameOrEmail?.trim();
-  if (!queryText) return null;
+  explicitParentId: string | null
+): Promise<{ id: string | null; error?: string }> {
+  if (!explicitParentId || !isValidUuid(explicitParentId)) return { id: null };
 
-  const { data: byEmail } = await supabase
+  const { data: parent, error } = await supabase
     .from('profiles')
     .select('id')
     .eq('role', 'parent')
-    .ilike('email', queryText)
-    .limit(1)
+    .eq('id', explicitParentId)
     .maybeSingle();
 
-  if (byEmail?.id) return byEmail.id;
-
-  const { data: byName } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('role', 'parent')
-    .ilike('full_name', queryText)
-    .limit(1)
-    .maybeSingle();
-
-  return byName?.id ?? null;
+  if (error) return { id: null, error: error.message };
+  return { id: parent?.id ?? null };
 }
 
 // Fetch Students with Optional Filtering (backward-compatible array helper)
@@ -290,7 +277,7 @@ export async function createStudent(formData: FormData) {
   const classId = rawClassId ? parseInt(rawClassId, 10) : null;
   const status = (formData.get('status') as string)?.trim() || 'Active';
   const explicitParentId = (formData.get('parent_id') as string)?.trim() || null;
-  const parentName = (formData.get('parent_name') as string)?.trim() || null;
+  const parentMode = formData.get('parent_mode');
 
   if (!firstName || !lastName || !dateOfBirth || !gender || !emergencyContact) {
     return { error: 'Please provide all mandatory fields.' };
@@ -304,6 +291,10 @@ export async function createStudent(formData: FormData) {
     return { error: 'Invalid class selection.' };
   }
 
+  if (parentMode !== 'create' && parentMode !== 'link') {
+    return { error: 'Choose whether to create or link a parent account.' };
+  }
+
   if (classId !== null && status === 'Active') {
     const capacityError = await ensureClassCapacity(auth.supabase, classId);
     if (capacityError) {
@@ -311,7 +302,88 @@ export async function createStudent(formData: FormData) {
     }
   }
 
-  const parentId = await resolveParentId(auth.supabase, explicitParentId, parentName);
+  let parentId: string | null = null;
+  let createdParentId: string | null = null;
+  let parentEmail = '';
+  let temporaryPassword = '';
+
+  if (parentMode === 'create') {
+    const parentFullName = (formData.get('parent_full_name') as string)?.trim();
+    parentEmail = ((formData.get('parent_email') as string)?.trim() || '').toLowerCase();
+    const parentPhone = (formData.get('parent_phone') as string)?.trim();
+    temporaryPassword = formData.get('parent_temporary_password') as string;
+    const emailResult = forgotPasswordSchema.safeParse({ email: parentEmail });
+    const passwordResult = passwordSchema.safeParse(temporaryPassword);
+
+    if (!parentFullName || !parentPhone || !emailResult.success) {
+      return { error: 'Provide the parent’s full name, a valid email, and phone number.' };
+    }
+    if (!passwordResult.success) {
+      return {
+        error: passwordResult.error.issues[0]?.message ?? 'Enter a valid temporary password.',
+      };
+    }
+
+    temporaryPassword = passwordResult.data;
+    const supabaseAdmin = createAdminClient();
+    const { data: createdUser, error: createUserError } =
+      await supabaseAdmin.auth.admin.createUser({
+        email: parentEmail,
+        password: temporaryPassword,
+        email_confirm: true,
+        user_metadata: { full_name: parentFullName, role: 'parent' },
+      });
+
+    if (createUserError || !createdUser.user) {
+      return { error: createUserError?.message ?? 'Unable to create the parent account.' };
+    }
+
+    createdParentId = createdUser.user.id;
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from('profiles')
+      .update({
+        role: 'parent',
+        full_name: parentFullName,
+        phone: parentPhone,
+        email: parentEmail,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', createdParentId)
+      .select('id')
+      .maybeSingle();
+
+    if (profileError || !profile) {
+      const cleanup = await supabaseAdmin.auth.admin.deleteUser(createdParentId);
+      if (cleanup.error) {
+        console.error('Failed to clean up parent auth user after profile update failure:', cleanup.error.message);
+      }
+      return {
+        error: cleanup.error
+          ? 'Unable to save the parent profile, and its auth account could not be removed. Contact an administrator.'
+          : profileError?.message ?? 'Unable to save the parent profile.',
+      };
+    }
+
+    parentId = createdParentId;
+  } else {
+    const resolvedParent = await resolveParentId(auth.supabase, explicitParentId);
+    parentId = resolvedParent.id;
+    if (!parentId) {
+      return {
+        error: resolvedParent.error ?? 'Select a valid existing parent account.',
+      };
+    }
+  }
+
+  const cleanupCreatedParent = async () => {
+    if (!createdParentId) return null;
+    const cleanup = await createAdminClient().auth.admin.deleteUser(createdParentId);
+    if (cleanup.error) {
+      console.error('Failed to clean up parent auth user after student creation failure:', cleanup.error.message);
+      return cleanup.error.message;
+    }
+    return null;
+  };
 
   // Generate unique institute admission index with collision retry
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -340,16 +412,32 @@ export async function createStudent(formData: FormData) {
       revalidatePath('/admin/students');
       revalidatePath('/admin/classes');
       revalidatePath('/admin/dashboard');
-      return { success: true, student: data as unknown as StudentRecord };
+      return {
+        success: true,
+        student: data as unknown as StudentRecord,
+        ...(createdParentId
+          ? { credentials: { email: parentEmail, temporaryPassword } }
+          : {}),
+      };
     }
 
     if (error.code !== '23505') {
       console.error('Error inserting student:', error.message);
-      return { error: error.message };
+      const cleanupError = await cleanupCreatedParent();
+      return {
+        error: cleanupError
+          ? `${error.message} The parent auth account could not be removed; contact an administrator.`
+          : error.message,
+      };
     }
   }
 
-  return { error: 'Could not generate a unique admission number. Please try again.' };
+  const cleanupError = await cleanupCreatedParent();
+  return {
+    error: cleanupError
+      ? 'Could not generate a unique admission number, and the parent auth account could not be removed. Contact an administrator.'
+      : 'Could not generate a unique admission number. Please try again.',
+  };
 }
 
 // Update an Existing Student Record

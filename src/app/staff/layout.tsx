@@ -65,6 +65,11 @@ const navigation = [
     href: "/staff/schedule",
     icon: CalendarDays,
   },
+  {
+    name: "Profile & settings",
+    href: "/staff/profile",
+    icon: UserRound,
+  },
 ];
 
 const initialProfile: StaffProfile = {
@@ -98,7 +103,6 @@ export default function StaffLayout({
   const [profileForm, setProfileForm] =
     useState<StaffProfile>(initialProfile);
 
-  const [profileSaved, setProfileSaved] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   useEffect(() => {
@@ -153,7 +157,6 @@ export default function StaffLayout({
   // Open profile
   const openProfileModal = () => {
     setProfileForm({ ...staffProfile });
-    setProfileSaved(false);
     setShowProfileModal(true);
   };
 
@@ -170,7 +173,6 @@ export default function StaffLayout({
     event.preventDefault();
 
     setStaffProfile({ ...profileForm });
-    setProfileSaved(true);
     setShowProfileModal(false);
   };
 

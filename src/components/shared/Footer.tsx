@@ -1,4 +1,3 @@
-
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -42,19 +41,15 @@ export default function Footer() {
 
             {/* Social Links */}
             <div className="flex gap-2 mt-4">
-              {[
-                { label: 'f', href: '#' },
-                { label: 'in', href: '#' },
-                { label: 'ig', href: '#' },
-              ].map((social) => (
-                <a
-                  key={social.label}
-                  href={social.href}
-                  className="w-10 h-10 flex items-center justify-center rounded-xl border border-white/20 text-sm text-gray-300 hover:bg-white/10 transition"
-                >
-                  {social.label}
-                </a>
-              ))}
+              <a
+                href="https://www.facebook.com/profile.php?id=100095597380015"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Handahamy on Facebook"
+                className="w-10 h-10 flex items-center justify-center rounded-xl border border-white/20 text-sm font-semibold text-gray-300 hover:bg-white/10 hover:text-white transition"
+              >
+                f
+              </a>
             </div>
           </div>
 
@@ -116,17 +111,17 @@ export default function Footer() {
             <ul className="space-y-4 text-sm text-gray-300">
               <li className="flex items-center gap-3">
                 <MapPin className="w-7 h-7 shrink-0" />
-                <span>Sabaragamuwa, Sri Lanka</span>
+                <span>Weyangoda, Sri Lanka</span>
               </li>
 
               <li className="flex items-center gap-3">
                 <Phone className="w-7 h-7 shrink-0" />
-                <span>+94 00 000 0000</span>
+                <span>077 0187675</span>
               </li>
 
               <li className="flex items-center gap-3">
                 <Mail className="w-7 h-7 shrink-0" />
-                <span>hello@handahamy.edu.lk</span>
+                <span>handahamy@gmail.com</span>
               </li>
             </ul>
           </div>

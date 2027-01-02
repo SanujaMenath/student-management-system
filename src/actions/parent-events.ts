@@ -109,7 +109,7 @@ export async function getParentEvents(): Promise<GetParentEventsResponse> {
 
 /**
  * Fetches event notifications sent to the authenticated parent from public.notifications.
- * Gracefully returns an empty list if migration 012_staff_communication.sql has not been applied.
+ * Gracefully returns an empty list if the notifications table is unavailable.
  */
 export async function getParentEventNotifications(): Promise<GetParentNotificationsResponse> {
   const context = await requireParentUser();

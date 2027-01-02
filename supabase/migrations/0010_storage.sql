@@ -3,19 +3,16 @@
 -- Exact storage buckets + storage.objects RLS policies
 -- ============================================================================
 -- Buckets:
---   student-photos     private  2 MB   jpeg/png/webp
---   learning-materials private 25 MB   PDF/Office/ODF/RTF/TXT/CSV/images/video
---   gallery-images     private 10 MB   jpeg/png
---   admission-forms    public   5 MB   PDF
---   career-cvs         private  5 MB   PDF/DOC/DOCX
---
--- The legacy `incident-attachments` bucket is intentionally not created here
--- because this consolidated schema is constrained to the five buckets above.
--- See SCHEMA_CHANGES.md for the incident-attachment mismatch note.
+--   student-photos      private  2 MB   jpeg/png/webp
+--   learning-materials  private 25 MB   PDF/Office/ODF/RTF/TXT/CSV/images/video
+--   gallery-images      private 10 MB   jpeg/png
+--   admission-forms     public   5 MB   PDF
+--   career-cvs          private  5 MB   PDF/DOC/DOCX
+--   incident-attachments private 5 MB   PDF/JPEG/PNG/WEBP
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- 1. Create or reconfigure the five canonical buckets (idempotent)
+-- 1. Create or reconfigure the canonical buckets (idempotent)
 -- ----------------------------------------------------------------------------
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES
@@ -80,6 +77,13 @@ VALUES
       'application/msword',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     ]
+  ),
+  (
+    'incident-attachments',
+    'incident-attachments',
+    false,
+    5242880,
+    ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
   )
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
@@ -127,11 +131,14 @@ DROP POLICY IF EXISTS "Admission forms: admins manage files" ON storage.objects;
 DROP POLICY IF EXISTS "Admins can access career CV files" ON storage.objects;
 DROP POLICY IF EXISTS "Career CVs: admins manage files" ON storage.objects;
 
--- Clean up legacy incident-attachment policies on existing projects. The bucket
--- itself is not dropped (to avoid deleting stored files); see SCHEMA_CHANGES.md.
+-- Clean up legacy incident-attachment policy names; the scoped policies are
+-- recreated in section 8 below.
 DROP POLICY IF EXISTS "Authorized users can read incident attachments" ON storage.objects;
 DROP POLICY IF EXISTS "Staff and Admin can upload incident attachments" ON storage.objects;
 DROP POLICY IF EXISTS "Staff and Admin can delete incident attachments" ON storage.objects;
+DROP POLICY IF EXISTS "Incident attachments: staff/admin read" ON storage.objects;
+DROP POLICY IF EXISTS "Incident attachments: staff/admin upload" ON storage.objects;
+DROP POLICY IF EXISTS "Incident attachments: admin delete" ON storage.objects;
 
 -- ----------------------------------------------------------------------------
 -- 3. student-photos (private) — path: <student_id>/<timestamp>.<ext>
@@ -326,6 +333,39 @@ CREATE POLICY "Career CVs: admins manage files"
   )
   WITH CHECK (
     bucket_id = 'career-cvs'
+    AND public.is_admin()
+  );
+
+-- ----------------------------------------------------------------------------
+-- 8. incident-attachments (private)
+--    path: incidents/<reporter_profile_id>/<file_uuid>.<ext>
+-- ----------------------------------------------------------------------------
+CREATE POLICY "Incident attachments: staff/admin upload"
+  ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'incident-attachments'
+    AND public.get_my_role() IN ('staff'::public.user_role, 'admin'::public.user_role)
+    AND (storage.foldername(name))[1] = 'incidents'
+    AND (storage.foldername(name))[2] = auth.uid()::text
+  );
+
+CREATE POLICY "Incident attachments: staff/admin read"
+  ON storage.objects FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'incident-attachments'
+    AND (
+      public.is_admin()
+      OR (
+        public.get_my_role() = 'staff'::public.user_role
+        AND (storage.foldername(name))[2] = auth.uid()::text
+      )
+    )
+  );
+
+CREATE POLICY "Incident attachments: admin delete"
+  ON storage.objects FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'incident-attachments'
     AND public.is_admin()
   );
 

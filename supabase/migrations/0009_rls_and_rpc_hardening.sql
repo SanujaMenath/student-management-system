@@ -727,6 +727,8 @@ REVOKE ALL ON FUNCTION public.set_child_photo(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_child_photo(uuid, text) TO authenticated, service_role;
 
 -- Parent "Request update" saved to profile_update_requests (update_requests view)
+-- and sent to every admin as an in-app notification. Returns the number of
+-- admins notified.
 CREATE OR REPLACE FUNCTION public.request_child_update(p_student_id uuid, p_message text)
 RETURNS integer
 LANGUAGE plpgsql
@@ -735,24 +737,47 @@ SET search_path = ''
 AS $$
 DECLARE
   v_msg text := trim(coalesce(p_message, ''));
+  v_first text;
+  v_last text;
+  v_adm text;
+  v_parent text;
+  v_count integer;
 BEGIN
   IF char_length(v_msg) < 5 OR char_length(v_msg) > 500 THEN
     RAISE EXCEPTION 'Message must be 5 to 500 characters';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM public.students s
-    WHERE s.id = p_student_id
-      AND s.parent_id = auth.uid()
-  ) THEN
+  SELECT s.first_name, s.last_name, s.admission_number
+    INTO v_first, v_last, v_adm
+  FROM public.students s
+  WHERE s.id = p_student_id
+    AND s.parent_id = auth.uid();
+
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'Not allowed';
   END IF;
+
+  SELECT CASE
+           WHEN p.full_name IS NULL OR p.full_name = 'New User' THEN p.email
+           ELSE p.full_name
+         END
+    INTO v_parent
+  FROM public.profiles p
+  WHERE p.id = auth.uid();
 
   INSERT INTO public.profile_update_requests (student_id, parent_id, message)
   VALUES (p_student_id, auth.uid(), v_msg);
 
-  RETURN 1;
+  INSERT INTO public.notifications (user_id, title, message, type)
+  SELECT a.id,
+         'Profile update request: ' || v_first || ' ' || v_last,
+         coalesce(v_parent, 'A parent') || ' (' || v_adm || '): ' || v_msg,
+         'info'
+  FROM public.profiles a
+  WHERE a.role = 'admin';
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
 END;
 $$;
 

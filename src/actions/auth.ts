@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import {
   forgotPasswordSchema,
+  passwordSchema,
   resetPasswordSchema,
 } from '@/lib/validations/auth';
 import { headers } from 'next/headers';
@@ -268,6 +269,38 @@ export async function updateOwnProfile(input: {
       updated_at: new Date().toISOString(),
     })
     .eq('id', user.id);
+
+  if (error) {
+    return { success: false, error: error.message };
+  }
+
+  return { success: true };
+}
+
+export async function changeOwnPassword(
+  password: string
+): Promise<{ success: boolean; error?: string }> {
+  const parsedPassword = passwordSchema.safeParse(password);
+  if (!parsedPassword.success) {
+    return {
+      success: false,
+      error: parsedPassword.error.issues[0]?.message ?? 'Enter a valid password.',
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: 'Authentication required.' };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: parsedPassword.data,
+  });
 
   if (error) {
     return { success: false, error: error.message };

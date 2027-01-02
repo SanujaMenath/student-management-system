@@ -146,13 +146,6 @@ async function hasExpectedIncidentAttachmentContent(
           new TextDecoder().decode(bytes.slice(0, 4)) === 'RIFF' &&
           new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP'
         );
-      case 'application/msword':
-        return startsWith(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
-      case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': {
-        if (!startsWith(0x50, 0x4b, 0x03, 0x04)) return false;
-        const zipDirectory = new TextDecoder().decode(bytes);
-        return zipDirectory.includes('[Content_Types].xml') && zipDirectory.includes('word/');
-      }
       default:
         return false;
     }
@@ -836,7 +829,7 @@ export async function submitIncidentReport(
     if (attachment.size <= 0 || !attachment.name) {
       fieldErrors.attachment = 'The selected attachment is empty. Please choose a valid file.';
     } else if (attachment.size > MAX_INCIDENT_ATTACHMENT_SIZE) {
-      fieldErrors.attachment = 'Attachment file size exceeds the 10 MB limit.';
+      fieldErrors.attachment = 'Attachment file size exceeds the 5 MB limit.';
     } else {
       const mimeResult = resolveIncidentAttachmentMimeType(attachment.name, attachment.type);
       if (!mimeResult.valid || !mimeResult.canonicalMime) {
@@ -1001,7 +994,7 @@ export async function submitIncidentReport(
       if (insertError.code === '42P01') {
         return {
           success: false,
-          error: 'The incident reporting database table is pending migration. Please apply migration 012_staff_communication.sql.',
+          error: 'The incident reporting service is not available yet. Please contact an administrator.',
         };
       }
 
