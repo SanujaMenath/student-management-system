@@ -27,13 +27,13 @@ import {
 
 import type { StudentRecord } from "@/actions/students";
 import AttendanceDialog from "./AttendanceDialog";
+import { getStaffAttendanceRates } from "@/actions/attendance";
 
 type Student = {
   id: string;
   databaseId: string;
   name: string;
   initials: string;
-  attendance: number;
   progress: string;
   parent: string;
   phone: string;
@@ -78,7 +78,6 @@ function StudentsContent() {
             databaseId: record.id,
             name,
             initials: `${record.first_name.charAt(0)}${record.last_name.charAt(0)}`.toUpperCase(),
-            attendance: -1,
             progress: progressMap.get(record.id) ?? "Not recorded",
             parent: record.parent?.full_name ?? "Not available",
             phone: record.parent?.phone ?? "Not available",
@@ -157,6 +156,66 @@ function StudentsContent() {
   );
   const [draftAttendance, setDraftAttendance] = useState("All");
 
+  const [attendanceRefresh, setAttendanceRefresh] = useState(0);
+
+const [attendanceSummary, setAttendanceSummary] = useState<{
+  version: number;
+  rates: Record<string, number>;
+  error: string;
+} | null>(null);
+
+useEffect(() => {
+  let active = true;
+
+  async function loadAttendanceRates() {
+    try {
+      const result = await getStaffAttendanceRates();
+
+      if (!active) return;
+
+      setAttendanceSummary({
+        version: attendanceRefresh,
+        rates: result.success ? result.data : {},
+        error: result.success ? "" : result.error,
+      });
+    } catch {
+      if (active) {
+        setAttendanceSummary({
+          version: attendanceRefresh,
+          rates: {},
+          error: "Unable to load attendance rates.",
+        });
+      }
+    }
+  }
+
+  void loadAttendanceRates();
+
+  return () => {
+    active = false;
+  };
+}, [attendanceRefresh]);
+
+const attendanceLoading =
+  attendanceSummary?.version !== attendanceRefresh;
+
+const attendanceError = attendanceLoading
+  ? ""
+  : attendanceSummary?.error ?? "";
+
+const attendanceRates = attendanceLoading
+  ? {}
+  : attendanceSummary?.rates ?? {};
+
+function formatAttendance(studentId: string) {
+  if (attendanceLoading) return "Loading...";
+  if (attendanceError) return "Unavailable";
+
+  const rate = attendanceRates[studentId];
+
+  return rate === undefined ? "Not recorded" : `${rate}%`;
+}
+
   const filteredStudents = students.filter((student) => {
         const query = search.trim().toLowerCase();
 
@@ -168,13 +227,13 @@ function StudentsContent() {
       progressFilter === "All progress levels" ||
       student.progress === progressFilter;
 
-    const matchesAttendance =
-      attendanceFilter === "All" ||
-      (attendanceFilter === "90% and above" &&
-        student.attendance >= 90) ||
-      (attendanceFilter === "Below 90%" &&
-      student.attendance >= 0 &&
-      student.attendance < 90);
+    const rate = attendanceRates[student.databaseId];
+
+const matchesAttendance =
+  attendanceFilter === "All" ||
+  (rate !== undefined &&
+    ((attendanceFilter === "90% and above" && rate >= 90) ||
+      (attendanceFilter === "Below 90%" && rate < 90)));
 
     return (
       matchesSearch &&
@@ -418,7 +477,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
                 </span>
 
                 <span className="text-sm font-semibold text-[#111827]">
-                  {student.attendance < 0 ? "Not recorded" : `${student.attendance}%`}
+                  {formatAttendance(student.databaseId)}
                 </span>
               </div>
 
@@ -507,6 +566,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
     students={students}
     initialStudentId={attendanceStudentId}
     onClose={() => setAttendanceStudentId(null)}
+    onSaved={() => setAttendanceRefresh((previous) => previous + 1)}
   />
 )}
 {/* Record Progress Modal */}
@@ -741,9 +801,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
                   Attendance
                 </p>
                 <p className="mt-2 font-semibold">
-                  {selectedStudent.attendance < 0
-                    ? "Not recorded"
-                    : `${selectedStudent.attendance}%`}
+                  {formatAttendance(selectedStudent.databaseId)}
                 </p>
               </div>
 
@@ -772,8 +830,7 @@ const handleSaveProgress = async (event: FormEvent<HTMLFormElement>) => {
             </div>
 
             <p className="mt-5 text-sm text-[#72839A]">
-              Student information and learning progress are loaded
-              from the database. Attendance records are not yet connected.
+              Attendance includes late arrivals and is calculated from recorded school days.
             </p>
 
             <div className="mt-7 flex justify-end gap-3 border-t border-[#D8E4DF] pt-6">
