@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { DoorOpen, GraduationCap, Plus, Search, UserRound, Users, X, Clock } from 'lucide-react';
+import { DoorOpen, GraduationCap, Plus, Search, Trash2, UserRound, Users, X, Clock } from 'lucide-react';
 import { createClass, getClassOverview, getTeacherOptions, updateClass } from '@/actions/classes';
+import { deleteClass } from '@/actions/class-delete';
 
 interface ClassItem {
   id: number;
@@ -28,6 +29,8 @@ export default function AdminClassesPage() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<ClassItem | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<ClassItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const load = async () => {
@@ -99,6 +102,25 @@ export default function AdminClassesPage() {
     setEditing(c);
     setFormError(null);
     setShowModal(true);
+  };
+
+  const openDelete = (c: ClassItem) => {
+    setDeleting(c);
+    setDeleteError(null);
+  };
+
+  const handleDelete = () => {
+    if (!deleting) return;
+    setDeleteError(null);
+    startTransition(async () => {
+      const res = await deleteClass(deleting.id);
+      if (res?.error) {
+        setDeleteError(res.error);
+        return;
+      }
+      setDeleting(null);
+      await load();
+    });
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -230,6 +252,15 @@ export default function AdminClassesPage() {
                   >
                     Edit
                   </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${c.name}`}
+                    title="Delete class"
+                    onClick={() => openDelete(c)}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-red-200 bg-white text-red-600 transition-colors hover:bg-red-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </article>
             );
@@ -309,6 +340,52 @@ export default function AdminClassesPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Delete confirmation */}
+      {deleting && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#082F27]/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-[16px] border border-[#D8E4DF] bg-white p-6 shadow-xl sm:p-8">
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600">
+              <Trash2 className="h-5 w-5" />
+            </div>
+            <h3 className="text-xl font-semibold text-[#111827]">Delete {deleting.name}?</h3>
+            {deleting.enrolled > 0 ? (
+              <p className="mt-2 text-[14px] text-[#374151]">
+                This class has {deleting.enrolled} student{deleting.enrolled === 1 ? '' : 's'}. Move{' '}
+                {deleting.enrolled === 1 ? 'them' : 'them'} to another class before deleting it.
+              </p>
+            ) : (
+              <p className="mt-2 text-[14px] text-[#374151]">
+                This permanently removes the class. This cannot be undone.
+              </p>
+            )}
+
+            {deleteError && (
+              <p className="mt-3 rounded-[12px] border border-red-200 bg-red-50 p-3 text-[12px] font-medium text-red-600">
+                {deleteError}
+              </p>
+            )}
+
+            <div className="mt-6 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setDeleting(null)}
+                disabled={isPending}
+                className="flex-1 rounded-[12px] border border-[#B8D3C8] bg-white py-2.5 text-[14px] font-semibold text-[#082F27] transition-colors hover:bg-[#F5F8F7] disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={isPending || deleting.enrolled > 0}
+                className="flex-1 rounded-[12px] bg-red-600 py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+              >
+                {isPending ? 'Deleting...' : 'Delete class'}
+              </button>
+            </div>
           </div>
         </div>
       )}
