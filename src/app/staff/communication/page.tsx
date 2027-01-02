@@ -9,6 +9,7 @@ import {
   CheckCheck,
   ClipboardList,
   Clock3,
+  Download,
   Megaphone,
   MessageSquareText,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
 import {
   getStaffAnnouncements,
   getStaffAssignedStudentsForIncidents,
+  getIncidentAttachmentDownloadUrl,
   getStaffIncidentReports,
   getStaffNotices,
   getStaffNotifications,
@@ -706,6 +708,9 @@ function IncidentHistoryPanel() {
   const [selectedType, setSelectedType] = useState('all');
   const [selectedClass, setSelectedClass] = useState('all');
   const [reloadKey, setReloadKey] = useState(0);
+  const [downloadingReports, setDownloadingReports] = useState<Set<string>>(() => new Set());
+  const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
+  const downloadingReportsRef = useRef(new Set<string>());
 
   useEffect(() => {
     let active = true;
@@ -768,6 +773,60 @@ function IncidentHistoryPanel() {
     if (status === 'Resolved') return 'bg-emerald-50 text-emerald-800';
     if (status === 'Under Review') return 'bg-amber-50 text-amber-800';
     return 'bg-[#E8F0EC] text-[#145C46]';
+  };
+
+  const downloadAttachment = async (report: IncidentReportItem) => {
+    if (!report.attachment_name || downloadingReportsRef.current.has(report.id)) return;
+    downloadingReportsRef.current.add(report.id);
+    setDownloadingReports((current) => new Set(current).add(report.id));
+    setDownloadErrors((current) => {
+      const next = { ...current };
+      delete next[report.id];
+      return next;
+    });
+
+    try {
+      const result = await getIncidentAttachmentDownloadUrl(report.id);
+      if (!result.success || !result.signedUrl) {
+        setDownloadErrors((current) => ({
+          ...current,
+          [report.id]: result.error || 'Unable to download this attachment. Please try again.',
+        }));
+        return;
+      }
+
+      const downloadUrl = new URL(result.signedUrl);
+      if (downloadUrl.protocol !== 'https:' && downloadUrl.protocol !== 'http:') {
+        setDownloadErrors((current) => ({
+          ...current,
+          [report.id]: 'The attachment download link is invalid. Please try again.',
+        }));
+        return;
+      }
+
+      const fileName = result.fileName || report.attachment_name;
+      downloadUrl.searchParams.set('download', fileName);
+      const link = document.createElement('a');
+      link.href = downloadUrl.toString();
+      link.download = fileName;
+      link.rel = 'noopener noreferrer';
+      link.referrerPolicy = 'no-referrer';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch {
+      setDownloadErrors((current) => ({
+        ...current,
+        [report.id]: 'Unable to download this attachment. The link may have expired; please try again.',
+      }));
+    } finally {
+      downloadingReportsRef.current.delete(report.id);
+      setDownloadingReports((current) => {
+        const next = new Set(current);
+        next.delete(report.id);
+        return next;
+      });
+    }
   };
 
   return (
@@ -868,7 +927,34 @@ function IncidentHistoryPanel() {
                   <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#52615B]">{report.admin_notes}</p>
                 </div>
               )}
-              {report.attachment_name && <p className="mt-3 text-xs text-[#6B7280]">Attachment included: {report.attachment_name}</p>}
+              {report.attachment_name && (
+                <div className="mt-4 border-t border-[#EEF2F0] pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="min-w-0 break-all text-xs text-[#6B7280]">Attachment: {report.attachment_name}</p>
+                    <button
+                      type="button"
+                      onClick={() => void downloadAttachment(report)}
+                      disabled={downloadingReports.has(report.id)}
+                      aria-label={downloadingReports.has(report.id)
+                        ? `Downloading attachment for ${report.student_name}`
+                        : `Download attachment ${report.attachment_name}`}
+                      aria-describedby={downloadErrors[report.id] ? `incident-download-error-${report.id}` : undefined}
+                      className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#B8D3C8] bg-white px-3 py-2 text-xs font-semibold text-[#145C46] hover:bg-[#F5F8F7] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#187055]/40 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      {downloadingReports.has(report.id) ? 'Preparing download...' : 'Download attachment'}
+                    </button>
+                  </div>
+                  {downloadingReports.has(report.id) && (
+                    <p className="sr-only" role="status" aria-live="polite">Preparing download for {report.attachment_name}.</p>
+                  )}
+                  {downloadErrors[report.id] && (
+                    <p id={`incident-download-error-${report.id}`} className="mt-2 text-xs text-red-700" role="alert" aria-live="assertive">
+                      {downloadErrors[report.id]}
+                    </p>
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>
