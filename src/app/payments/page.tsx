@@ -142,7 +142,7 @@ function PaymentsContent() {
             Handahamy Tuition & Care Fees
           </h1>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-2 leading-relaxed">
-            Enter your child&apos;s Admission Number (e.g. HDM-0241) to look up
+            Enter your child&apos;s Admission Number (e.g. HDH-2026-002) to look up
             outstanding invoices and proceed to Stripe checkout.
           </p>
         </div>
@@ -218,7 +218,7 @@ function PaymentsContent() {
                     type="text"
                     value={admissionIndex}
                     onChange={(e) => setAdmissionIndex(e.target.value)}
-                    placeholder="e.g. HDM-0241"
+                    placeholder="e.g. HDH-2026-002"
                     className="w-full pl-10 pr-4 py-3 text-xs uppercase tracking-wider rounded-xl border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055]"
                     required
                   />
