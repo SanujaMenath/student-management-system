@@ -2,6 +2,7 @@
 
 import { stripe } from '@/lib/payments/stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { isValidUuid } from '@/lib/supabase/filter-utils';
 import { recordStripeLedgerPayment } from '@/lib/payments/stripe-ledger';
@@ -13,12 +14,35 @@ interface CreateCheckoutParams {
   studentName: string;
   admissionNumber: string;
   billingMonth: string;
+  returnToParentPortal?: boolean;
 }
 
 export async function createStripeCheckoutSession(params: CreateCheckoutParams) {
   try {
     if (!isValidUuid(params.invoiceId)) {
       return { error: 'Invalid invoice identifier.' };
+    }
+
+    if (params.returnToParentPortal) {
+      const supabase = await createClient();
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        return { error: 'Authentication required.' };
+      }
+
+      const { data: parentInvoice, error: parentInvoiceError } = await supabase
+        .from('fee_invoices')
+        .select('id')
+        .eq('id', params.invoiceId)
+        .maybeSingle();
+
+      if (parentInvoiceError || !parentInvoice) {
+        return { error: 'Invoice not found for this parent account.' };
+      }
     }
 
     const supabaseAdmin = createAdminClient();
@@ -47,6 +71,9 @@ export async function createStripeCheckoutSession(params: CreateCheckoutParams) 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
     const unitAmount = Math.round(outstandingLkr * 100);
 
+    const returnPath = params.returnToParentPortal
+      ? '/parent/fees'
+      : '/payments';
     const session = await stripe.checkout.sessions.create({
       line_items: [
         {
@@ -62,8 +89,8 @@ export async function createStripeCheckoutSession(params: CreateCheckoutParams) 
         },
       ],
       mode: 'payment',
-      success_url: `${siteUrl}/payments?status=success&session_id={CHECKOUT_SESSION_ID}&invoice_no=${encodeURIComponent(invoice.invoice_number)}`,
-      cancel_url: `${siteUrl}/payments?status=cancelled`,
+      success_url: `${siteUrl}${returnPath}?status=success&session_id={CHECKOUT_SESSION_ID}&invoice_no=${encodeURIComponent(invoice.invoice_number)}`,
+      cancel_url: `${siteUrl}${returnPath}?status=cancelled`,
       metadata: {
         invoiceId: invoice.id,
         invoiceNumber: invoice.invoice_number,
@@ -206,6 +233,7 @@ export async function verifyAndMarkInvoicePaid(
       revalidatePath('/admin/fees');
       revalidatePath('/admin/dashboard');
       revalidatePath('/payments');
+      revalidatePath('/parent/fees');
     }
 
     return alreadyPaid ? { success: true, alreadyPaid: true } : { success: true };
