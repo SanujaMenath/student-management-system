@@ -344,6 +344,7 @@ function StudentsContent() {
         onStudentAdded={(newStudent) => {
           setStudents((prev) => [newStudent, ...prev].slice(0, PAGE_SIZE));
           setTotal((t) => t + 1);
+          void getParentOptions().then(setParents);
         }}
       />
     </div>

@@ -9,6 +9,8 @@ import {
   X,
   Trash2,
 } from 'lucide-react';
+import AccountCredentialsSummary from '@/components/shared/AccountCredentialsSummary';
+import { generateTemporaryPassword } from '@/lib/security/passwords';
 import {
   createStaffMember,
   deleteStaffMember,
@@ -31,9 +33,15 @@ export default function AdminStaffPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [credentials, setCredentials] = useState<{
+    email: string;
+    temporaryPassword: string;
+  } | null>(null);
 
   const [formData, setFormData] = useState({
     full_name: '',
+    email: '',
+    temporary_password: '',
     role: 'Class Teacher',
     assigned_class: '',
     contact: '',
@@ -84,6 +92,8 @@ export default function AdminStaffPage() {
     setErrorMsg(null);
     const fd = new FormData();
     fd.append('full_name', formData.full_name);
+    fd.append('email', formData.email);
+    fd.append('temporary_password', formData.temporary_password);
     fd.append('role', formData.role);
     fd.append('assigned_class', formData.assigned_class);
     fd.append('contact', formData.contact);
@@ -98,15 +108,24 @@ export default function AdminStaffPage() {
       if (res?.member) {
         setStaffList((prev) => [res.member!, ...prev]);
       }
-      setIsModalOpen(false);
+      if (res?.credentials) {
+        setCredentials(res.credentials);
+      }
       setFormData({
         full_name: '',
+        email: '',
+        temporary_password: '',
         role: 'Class Teacher',
         assigned_class: '',
         contact: '',
         status: 'Active',
       });
     });
+  };
+
+  const closeAddStaffModal = () => {
+    setIsModalOpen(false);
+    setCredentials(null);
   };
 
   const handleStatusChange = (id: string, status: StaffStatus) => {
@@ -158,6 +177,7 @@ export default function AdminStaffPage() {
           type="button"
           onClick={() => {
             setErrorMsg(null);
+            setCredentials(null);
             setIsModalOpen(true);
           }}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#187055] hover:bg-[#145C46] text-white text-[14px] font-semibold rounded-[12px] transition-colors"
@@ -333,19 +353,19 @@ export default function AdminStaffPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
           <div
             className="absolute inset-0 bg-[#082F27]/60 backdrop-blur-sm transition-opacity"
-            onClick={() => setIsModalOpen(false)}
+            onClick={closeAddStaffModal}
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-staff-title"
-            className="relative bg-white rounded-[16px] border border-[#D8E4DF] w-full max-w-lg shadow-2xl overflow-hidden"
+            className="relative bg-white rounded-[16px] border border-[#D8E4DF] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl"
           >
             <div className="px-6 pt-6 pb-4 border-b border-[#E5E7EB]">
               <button
                 type="button"
                 aria-label="Close modal"
-                onClick={() => setIsModalOpen(false)}
+                onClick={closeAddStaffModal}
                 className="absolute top-6 right-6 p-1.5 bg-[#F5F8F7] hover:bg-[#E8F0EC] text-[#082F27] rounded-[12px] transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -362,6 +382,26 @@ export default function AdminStaffPage() {
               </p>
             </div>
 
+            {credentials ? (
+              <div className="space-y-4 px-6 py-5">
+                <div>
+                  <h4 className="text-[16px] font-semibold text-[#082F27]">Staff account created</h4>
+                  <p className="mt-1 text-[13px] text-[#6B7280]">Share these sign-in details securely with the staff member.</p>
+                </div>
+                <AccountCredentialsSummary
+                  email={credentials.email}
+                  temporaryPassword={credentials.temporaryPassword}
+                  buttonLabel="Copy"
+                />
+                <button
+                  type="button"
+                  onClick={closeAddStaffModal}
+                  className="w-full rounded-[12px] border border-[#B8D3C8] bg-white px-4 py-2.5 text-[14px] font-semibold text-[#082F27] hover:bg-[#F5F8F7]"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
             <form onSubmit={handleAddStaff} className="px-6 py-5 space-y-4">
               <div>
                 <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
@@ -375,6 +415,44 @@ export default function AdminStaffPage() {
                   onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF]"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    placeholder="staff@example.com"
+                    className="w-full px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] focus:outline-none focus:ring-2 focus:ring-[#187055]/20 focus:border-[#187055] text-[#374151] placeholder:text-[#9CA3AF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#374151] mb-1.5">
+                    Temporary Password
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      minLength={8}
+                      value={formData.temporary_password}
+                      onChange={(e) => setFormData({ ...formData, temporary_password: e.target.value })}
+                      className="min-w-0 flex-1 px-3.5 py-2.5 text-[14px] rounded-[12px] border border-[#D8E4DF] text-[#374151]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, temporary_password: generateTemporaryPassword() })}
+                      className="shrink-0 rounded-[12px] border border-[#B8D3C8] px-3 text-[12px] font-semibold text-[#082F27] hover:bg-[#F5F8F7]"
+                    >
+                      Generate
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -439,7 +517,7 @@ export default function AdminStaffPage() {
               <div className="pt-4 mt-2 border-t border-[#E5E7EB] flex items-center justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={closeAddStaffModal}
                   className="px-5 py-2.5 bg-white border border-[#B8D3C8] text-[#082F27] text-[14px] font-semibold rounded-[12px] hover:bg-[#F5F8F7] transition-colors"
                 >
                   Cancel
@@ -453,6 +531,7 @@ export default function AdminStaffPage() {
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

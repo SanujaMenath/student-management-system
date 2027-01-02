@@ -114,8 +114,7 @@ CREATE TRIGGER trg_announcements_updated_at
 
 -- ----------------------------------------------------------------------------
 -- Incident reports submitted by staff for assigned active students
--- Attachment files live outside the five consolidated buckets; see
--- SCHEMA_CHANGES.md for the `incident-attachments` mismatch note.
+-- Attachment files live in the private `incident-attachments` bucket.
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.incident_reports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

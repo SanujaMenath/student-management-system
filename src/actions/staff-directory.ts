@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireAdminContext } from '@/lib/auth/guards';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { forgotPasswordSchema, passwordSchema } from '@/lib/validations/auth';
 
 export type StaffStatus = 'Active' | 'On leave' | 'Inactive';
 
@@ -45,14 +47,69 @@ export async function createStaffMember(formData: FormData) {
   const role = (formData.get('role') as string)?.trim();
   const assignedClass = (formData.get('assigned_class') as string)?.trim() || null;
   const contact = (formData.get('contact') as string)?.trim();
+  const emailResult = forgotPasswordSchema.safeParse({
+    email: formData.get('email'),
+  });
+  const email = emailResult.success ? emailResult.data.email.toLowerCase() : '';
+  const password = formData.get('temporary_password');
   const status = ((formData.get('status') as string)?.trim() || 'Active') as StaffStatus;
 
   if (!fullName || !role || !contact) {
     return { error: 'Full name, role, and contact number are required.' };
   }
 
+  if (!emailResult.success) {
+    return { error: 'Enter a valid staff email address.' };
+  }
+
+  const passwordResult = passwordSchema.safeParse(password);
+  if (!passwordResult.success) {
+    return {
+      error: passwordResult.error.issues[0]?.message ?? 'Enter a valid temporary password.',
+    };
+  }
+
   if (!VALID_STAFF_STATUSES.includes(status)) {
     return { error: 'Invalid staff status.' };
+  }
+
+  const supabaseAdmin = createAdminClient();
+  const { data: createdUser, error: createUserError } =
+    await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: passwordResult.data,
+      email_confirm: true,
+      user_metadata: { full_name: fullName, role: 'staff' },
+    });
+
+  if (createUserError || !createdUser.user) {
+    return { error: createUserError?.message ?? 'Unable to create the staff account.' };
+  }
+
+  const userId = createdUser.user.id;
+  const { data: profile, error: profileError } = await supabaseAdmin
+    .from('profiles')
+    .update({
+      role: 'staff',
+      full_name: fullName,
+      phone: contact,
+      email,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId)
+    .select('id')
+    .maybeSingle();
+
+  if (profileError || !profile) {
+    const cleanup = await supabaseAdmin.auth.admin.deleteUser(userId);
+    if (cleanup.error) {
+      console.error('Failed to clean up staff auth user after profile update failure:', cleanup.error.message);
+    }
+    return {
+      error: cleanup.error
+        ? 'Unable to save the staff profile, and its auth account could not be removed. Contact an administrator.'
+        : profileError?.message ?? 'Unable to save the staff profile.',
+    };
   }
 
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -68,6 +125,8 @@ export async function createStaffMember(formData: FormData) {
         assigned_class: assignedClass,
         contact,
         status,
+        profile_id: userId,
+        user_id: userId,
       })
       .select('id, full_name, role, assigned_class, contact, status, profile_id, created_at')
       .single();
@@ -76,14 +135,33 @@ export async function createStaffMember(formData: FormData) {
       revalidatePath('/admin/staff');
       revalidatePath('/admin/classes');
       revalidatePath('/admin/dashboard');
-      return { success: true, member: data as StaffDirectoryRecord };
+      return {
+        success: true,
+        member: data as StaffDirectoryRecord,
+        credentials: { email, temporaryPassword: passwordResult.data },
+      };
     }
 
     if (error.code !== '23505') {
-      return { error: error.message };
+      const cleanup = await supabaseAdmin.auth.admin.deleteUser(userId);
+      if (cleanup.error) {
+        console.error('Failed to clean up staff auth user after staff insert failure:', cleanup.error.message);
+      }
+      return {
+        error: cleanup.error
+          ? `${error.message} The auth account could not be removed; contact an administrator.`
+          : error.message,
+      };
     }
   }
 
+  const cleanup = await supabaseAdmin.auth.admin.deleteUser(userId);
+  if (cleanup.error) {
+    console.error('Failed to clean up staff auth user after staff ID retries:', cleanup.error.message);
+    return {
+      error: 'Could not generate a unique staff ID, and the auth account could not be removed. Contact an administrator.',
+    };
+  }
   return { error: 'Could not generate a unique staff ID. Please try again.' };
 }
 

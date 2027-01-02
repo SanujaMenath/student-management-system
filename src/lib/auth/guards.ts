@@ -121,7 +121,7 @@ export async function getAuthenticatedStaffContext(
     if (staffError.code === '42703' || staffError.message.includes('profile_id')) {
       return {
         error:
-          'Database schema configuration error: column "staff.profile_id" is missing. Please ensure database migration 010_staff_learning_management.sql has been applied to Supabase.',
+          'Database schema configuration error: column "staff.profile_id" is missing. Please ensure the database migrations have been applied to Supabase.',
         status: 500,
       };
     }

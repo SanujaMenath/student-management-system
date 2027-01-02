@@ -2,13 +2,10 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { GoogleGenAI } from "@google/genai";
-import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "../src/lib/supabase/admin";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-);
+const supabase = createAdminClient();
 
 const knowledgeDocs = [
   {
@@ -72,7 +69,7 @@ async function seed() {
       category: doc.category,
       title: doc.title,
       content: doc.content,
-      embedding,
+      embedding: JSON.stringify(embedding),
     });
 
     if (error) {

@@ -889,6 +889,7 @@ export type Database = {
           profile_id: string | null
           role: string
           status: Database["public"]["Enums"]["staff_status"]
+          user_id: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -901,6 +902,7 @@ export type Database = {
           profile_id?: string | null
           role: string
           status?: Database["public"]["Enums"]["staff_status"]
+          user_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -912,12 +914,20 @@ export type Database = {
           profile_id?: string | null
           role?: string
           status?: Database["public"]["Enums"]["staff_status"]
+          user_id?: string | null
           updated_at?: string
         }
         Relationships: [
           {
             foreignKeyName: "staff_profile_id_fkey"
             columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { requireAdminContext } from '@/lib/auth/guards';
 import { isValidUuid } from '@/lib/supabase/filter-utils';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 const ALLOWED_STATUSES = new Set([
   'Pending Review',
@@ -10,14 +10,6 @@ const ALLOWED_STATUSES = new Set([
   'Approved',
   'Rejected',
 ]);
-
-function getAdminClient() {
-  return createSupabaseAdmin(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
-  );
-}
 
 export async function PATCH(
   request: NextRequest,
@@ -49,7 +41,7 @@ export async function PATCH(
     return NextResponse.json({ error: 'Invalid application status' }, { status: 400 });
   }
 
-  const admin = getAdminClient();
+  const admin = createAdminClient();
   const { data, error } = await admin
     .from('career_applications')
     .update({ status, updated_at: new Date().toISOString() })
