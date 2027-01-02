@@ -4,7 +4,7 @@ import {
   UserCheck,
   BookOpen,
   ClipboardCheck,
-  DollarSign,
+  Wallet,
   Calendar,
   ChevronRight,
   Plus,
@@ -42,7 +42,7 @@ export default async function AdminDashboardPage() {
       subtext: `${data.pendingAdmissions} need review`,
     },
     {
-      icon: DollarSign,
+      icon: Wallet,
       label: "Outstanding fees",
       value: `LKR ${(data.outstandingFeesLKR / 1000).toFixed(1)}K`,
       subtext: "Pending invoice balance",
