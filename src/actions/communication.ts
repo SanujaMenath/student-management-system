@@ -19,6 +19,7 @@ import {
 } from '@/lib/incident-attachments-storage';
 import type {
   IncidentType,
+  IncidentStatus,
   IncidentReportItem,
   IncidentActionResult,
   AssignedStudentOption,
@@ -1246,10 +1247,11 @@ export async function getAdminIncidentReports(): Promise<GetStaffIncidentReports
           reports: [],
         };
       }
+      console.error('Failed to load admin incident reports:', error);
       return {
         success: false,
         reports: [],
-        error: `Failed to load admin incident reports: ${error.message}`,
+        error: 'Unable to load incident reports right now. Please try again.',
       };
     }
 
@@ -1288,10 +1290,11 @@ export async function getAdminIncidentReports(): Promise<GetStaffIncidentReports
       reports,
     };
   } catch (err) {
+    console.error('Unexpected error while loading admin incident reports:', err);
     return {
       success: false,
       reports: [],
-      error: err instanceof Error ? err.message : 'An unexpected error occurred.',
+      error: 'Unable to load incident reports right now. Please try again.',
     };
   }
 }
@@ -1306,26 +1309,45 @@ export async function updateAdminIncidentStatus(params: {
     return { success: false, error: auth.error };
   }
 
-  if (!isValidUuid(params.reportId)) {
+  if (!params || typeof params.reportId !== 'string' || !isValidUuid(params.reportId)) {
     return { success: false, error: 'Invalid incident report ID.' };
   }
 
   const validStatuses = new Set(['Submitted', 'Under Review', 'Resolved']);
-  if (!validStatuses.has(params.status)) {
+  if (typeof params.status !== 'string' || !validStatuses.has(params.status)) {
     return { success: false, error: 'Invalid status value.' };
   }
 
-  const { error } = await auth.supabase
+  const updatePayload: {
+    status: IncidentStatus;
+    updated_at: string;
+    admin_notes?: string | null;
+  } = {
+    status: params.status,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (Object.prototype.hasOwnProperty.call(params, 'adminNotes')) {
+    if (typeof params.adminNotes !== 'string' || params.adminNotes.length > 5000) {
+      return { success: false, error: 'Administrative notes must be 5,000 characters or fewer.' };
+    }
+    const trimmedNotes = params.adminNotes.trim();
+    updatePayload.admin_notes = trimmedNotes || null;
+  }
+
+  const { data, error } = await auth.supabase
     .from('incident_reports')
-    .update({
-      status: params.status,
-      admin_notes: params.adminNotes?.trim() || null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', params.reportId);
+    .update(updatePayload)
+    .eq('id', params.reportId.trim())
+    .select('id')
+    .maybeSingle();
 
   if (error) {
-    return { success: false, error: error.message };
+    console.error('Failed to update admin incident review:', error);
+    return { success: false, error: 'Unable to save the incident review. Please try again.' };
+  }
+  if (!data) {
+    return { success: false, error: 'Incident report not found or unavailable.' };
   }
 
   revalidatePath('/admin/communication');
